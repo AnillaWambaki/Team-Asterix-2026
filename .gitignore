@@ -1,6 +1,12 @@
 devel/
 logs/
 build/
+install/
+log/
+.vscode/
+*.pyc
+__pycache__/
+.colcon_install_layout
 bin/
 lib/
 msg_gen/
