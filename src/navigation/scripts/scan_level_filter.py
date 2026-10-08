@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""
+Removes the floor hits a tilted lidar sees on the ramps.
+
+The scan plane sits ~0.25 m above the floor. On the 7-degree ramps the whole
+robot pitches, the scan plane tilts with it and meets the floor at
+h / tan(tilt) (~2 m at 7 deg) - those returns look like walls and drag AMCL
+off (seen in sim as a 0.25 m error at the top of the right-hand ramp).
+
+This republishes /asterixbot/scan as /asterixbot/scan_level with every beam
+beyond `safety * h / tan(tilt)` blanked (set to +inf, which AMCL treats as
+"no return"), where tilt = max(|roll|, |pitch|) from the IMU. Level scans
+pass through untouched.
+
+Shortening instead of dropping tilted scans matters: AMCL only applies
+motion when a scan arrives, so dropping ~5 s of ramp scans made it apply one
+big odometry jump afterwards, scatter its particles and sometimes settle in
+the wrong place (0.56 m / 22 deg in sim). Nearby walls are still valid while
+tilted, so AMCL keeps updating the whole way up the ramp.
+"""
+
+import math
+
+import rclpy
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import Imu, LaserScan
+
+
+class ScanLevelFilter(Node):
+
+    def __init__(self):
+        super().__init__('scan_level_filter')
+        # base_footprint -> laser_frame height (lidar.xacro + wheel radius)
+        self.declare_parameter('scan_height', 0.25)
+        # keep beams up to this fraction of the floor-hit distance
+        self.declare_parameter('safety', 0.8)
+        # below this tilt the scan is passed through unchanged
+        self.declare_parameter('min_tilt_deg', 1.0)
+        # an IMU older than this is treated as unknown -> scans pass through
+        self.declare_parameter('imu_timeout', 0.5)
+        p = lambda n: self.get_parameter(n).value  # noqa: E731
+        self.h = float(p('scan_height'))
+        self.safety = float(p('safety'))
+        self.min_tilt = math.radians(float(p('min_tilt_deg')))
+        self.imu_timeout = float(p('imu_timeout'))
+
+        self.tilt = 0.0
+        self.imu_stamp = None
+        self.trimmed = 0
+        self.total = 0
+        self.pub = self.create_publisher(LaserScan, 'scan_level', qos_profile_sensor_data)
+        self.create_subscription(Imu, 'imu', self.on_imu, qos_profile_sensor_data)
+        self.create_subscription(LaserScan, 'scan', self.on_scan, qos_profile_sensor_data)
+        self.create_timer(10.0, self.report)
+
+    def on_imu(self, msg):
+        q = msg.orientation
+        roll = math.atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y))
+        pitch = math.asin(max(-1.0, min(1.0, 2 * (q.w * q.y - q.z * q.x))))
+        self.tilt = max(abs(roll), abs(pitch))
+        self.imu_stamp = self.get_clock().now()
+
+    def on_scan(self, msg):
+        self.total += 1
+        fresh = (self.imu_stamp is not None and
+                 (self.get_clock().now() - self.imu_stamp).nanoseconds * 1e-9 < self.imu_timeout)
+        if fresh and self.tilt > self.min_tilt:
+            limit = self.safety * self.h / math.tan(self.tilt)
+            msg.ranges = [r if r <= limit else math.inf for r in msg.ranges]
+            self.trimmed += 1
+        self.pub.publish(msg)
+
+    def report(self):
+        if self.trimmed:
+            self.get_logger().info(
+                f'{self.trimmed}/{self.total} scans range-limited for tilt (last 10 s)')
+        self.trimmed = self.total = 0
+
+
+def main():
+    rclpy.init()
+    node = ScanLevelFilter()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+    finally:
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

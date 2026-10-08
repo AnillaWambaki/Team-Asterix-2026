@@ -1,0 +1,36 @@
+# Mappings to bridge ROS 2 and Gazebo Sim under the asterixbot topology
+
+- ros_topic_name: "/asterixbot/scan"
+  gz_topic_name: "/asterixbot/scan"
+  ros_type_name: "sensor_msgs/msg/LaserScan"
+  gz_type_name: "gz.msgs.LaserScan"
+  direction: GZ_TO_ROS
+
+# Only used with use_ros2_control:=false (Gazebo DiffDrive): wheel odometry
+# for the EKF, which publishes the fused /asterixbot/odom itself.
+- ros_topic_name: "/asterixbot/wheel_odom"
+  gz_topic_name: "/asterixbot/odom"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/asterixbot/tf"
+  gz_topic_name: "/asterixbot/tf"
+  ros_type_name: "tf2_msgs/msg/TFMessage"
+  gz_type_name: "gz.msgs.Pose_V"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/asterixbot/imu"
+  gz_topic_name: "/asterixbot/imu"
+  ros_type_name: "sensor_msgs/msg/Imu"
+  gz_type_name: "gz.msgs.IMU"
+  direction: GZ_TO_ROS
+
+# Global sim clock. Must stay unnamespaced: every node with use_sim_time:true
+# subscribes to the global "/clock" topic regardless of its own namespace,
+# so bridging it as "/asterixbot/clock" means nobody ever receives it.
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "gz.msgs.Clock"
+  direction: GZ_TO_ROS

@@ -1,0 +1,133 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+    <xacro:include filename="inertial_macro.xacro"/>
+
+    <!--
+      All dimensions below are measured from the STL meshes (which are
+      already in metres). base_link sits on the wheel axle line, centred
+      between the four wheels; x = forward (lidar end), y = left, z = up.
+    -->
+    <xacro:property name="WHEEL_RADIUS" value="0.045"/>
+    <xacro:property name="WHEEL_WIDTH" value="0.041"/>  <!-- tyre only, excluding hub stub -->
+    <xacro:property name="WHEEL_X" value="0.055"/>   <!-- front/rear axle offset from centre -->
+    <!-- wheel link origin: puts the hub stub against the motor bracket (y = 0.095) -->
+    <xacro:property name="WHEEL_Y" value="0.123"/>
+    <!-- spike_wheel.stl is not centred: 1 cm hub stub on its -z side, tyre
+         centred at z = +0.005 in the mesh (i.e. 5 mm outboard of WHEEL_Y) -->
+    <xacro:property name="TYRE_OFFSET" value="0.005"/>
+
+    <!--
+      base_chassis.stl was exported rotated/tilted relative to the robot.
+      This rpy/xyz (derived from the mesh's box faces and motor brackets)
+      stands it upright with the lidar post forward and the hopper at the
+      rear, and puts the motor-bracket axle line on base_link.
+    -->
+    <xacro:property name="CHASSIS_MESH_RPY" value="1.3769 0.8366 2.9477"/>
+    <xacro:property name="CHASSIS_MESH_XYZ" value="0.0028 -0.0015 0.1033"/>
+
+    <material name="grey"><color rgba="0.5 0.5 0.5 1"/></material>
+    <material name="blue"><color rgba="0.2 0.45 0.85 1"/></material>
+    <material name="green"><color rgba="0.55 0.9 0.45 1"/></material>
+    <material name="black"><color rgba="0.15 0.15 0.15 1"/></material>
+    <material name="red"><color rgba="0.85 0.15 0.15 1"/></material>
+
+    <link name="base_link"></link>
+    <link name="base_footprint"></link>
+
+    <joint name="base_footprint_joint" type="fixed">
+        <parent link="base_footprint"/>
+        <child link="base_link"/>
+        <origin xyz="0 0 ${WHEEL_RADIUS}" rpy="0 0 0"/>  <!-- axle height above ground -->
+    </joint>
+
+    <!-- CHASSIS -->
+    <joint name="chassis_joint" type="fixed">
+        <parent link="base_link"/>
+        <child link="chassis"/>
+        <origin xyz="0 0 0"/>
+    </joint>
+
+    <link name="chassis">
+        <visual>
+            <origin xyz="${CHASSIS_MESH_XYZ}" rpy="${CHASSIS_MESH_RPY}"/>
+            <geometry>
+                <mesh filename="file://$(find description)/meshes/base_chassis.stl" scale="1 1 1"/>
+            </geometry>
+            <material name="blue"/>
+        </visual>
+        <!-- Simple box around the main body (0.24 x 0.19 x 0.082) instead of
+             the 36k-triangle mesh, so Gazebo collision stays cheap. -->
+        <collision>
+            <origin xyz="0 0 0.074" rpy="0 0 0"/>
+            <geometry><box size="0.24 0.19 0.082"/></geometry>
+        </collision>
+        <xacro:inertial_box mass="3.2" x="0.24" y="0.19" z="0.082">
+            <origin xyz="0 0 0.074" rpy="0 0 0"/>
+        </xacro:inertial_box>
+    </link>
+
+    <!--
+      WHEELS. The wheel mesh's axis is its z; rpy -pi/2 (left) / +pi/2
+      (right) about x turns that into +y / -y. The right wheels' axis is
+      therefore flipped (0 0 -1) so positive joint velocity drives BOTH
+      sides forward, as diff_drive_controller expects.
+    -->
+    <xacro:macro name="wheel" params="prefix x y roll axis">
+        <joint name="${prefix}_wheel_joint" type="continuous">
+            <parent link="base_link"/>
+            <child link="${prefix}_wheel"/>
+            <origin xyz="${x} ${y} 0" rpy="${roll} 0 0"/>
+            <axis xyz="0 0 ${axis}"/>
+            <limit effort="1" velocity="10"/>
+        </joint>
+        <link name="${prefix}_wheel">
+            <visual>
+                <geometry>
+                    <mesh filename="file://$(find description)/meshes/spike_wheel.stl" scale="1 1 1"/>
+                </geometry>
+                <material name="green"/>
+            </visual>
+            <collision>
+                <origin xyz="0 0 ${TYRE_OFFSET}" rpy="0 0 0"/>
+                <geometry><cylinder length="${WHEEL_WIDTH}" radius="${WHEEL_RADIUS}"/></geometry>
+            </collision>
+            <xacro:inertial_cylinder mass="0.08" length="${WHEEL_WIDTH}" radius="${WHEEL_RADIUS}">
+                <origin xyz="0 0 ${TYRE_OFFSET}" rpy="0 0 0"/>
+            </xacro:inertial_cylinder>
+        </link>
+    </xacro:macro>
+
+    <xacro:wheel prefix="front_left"  x="${WHEEL_X}"  y="${WHEEL_Y}"  roll="${-pi/2}" axis="1"/>
+    <xacro:wheel prefix="front_right" x="${WHEEL_X}"  y="${-WHEEL_Y}" roll="${pi/2}"  axis="-1"/>
+    <xacro:wheel prefix="rear_left"   x="${-WHEEL_X}" y="${WHEEL_Y}"  roll="${-pi/2}" axis="1"/>
+    <xacro:wheel prefix="rear_right"  x="${-WHEEL_X}" y="${-WHEEL_Y}" roll="${pi/2}"  axis="-1"/>
+
+    <!--
+      OFFLOADER GATE: closes the open rear end of the hopper (tilted ~17 deg
+      back, like the hopper). The mesh's long axis spans the robot's width
+      with its hinge hole on the right (servo) side. Fixed for now; make it
+      revolute once the servo is driven through ros2_control, otherwise
+      robot_state_publisher has no joint state for it.
+    -->
+    <joint name="offloader_gate_joint" type="fixed">
+        <parent link="chassis"/>
+        <child link="offloader_gate"/>
+        <origin xyz="-0.1264 0 0.1354" rpy="-1.5708 -1.2736 3.1416"/>
+    </joint>
+    <link name="offloader_gate">
+        <visual>
+            <geometry>
+                <mesh filename="file://$(find description)/meshes/offloader_gate.stl" scale="1 1 1"/>
+            </geometry>
+            <material name="red"/>
+        </visual>
+        <collision>
+            <geometry><box size="0.04 0.004 0.2"/></geometry>
+        </collision>
+        <xacro:inertial_box mass="0.03" x="0.04" y="0.004" z="0.2">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+        </xacro:inertial_box>
+    </link>
+
+</robot>

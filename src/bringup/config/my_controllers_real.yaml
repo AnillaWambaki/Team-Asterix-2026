@@ -1,0 +1,87 @@
+/asterixbot/controller_manager:
+  ros__parameters:
+    update_rate: 30
+    # NOTE: no use_sim_time here (unlike my_controllers.yaml) - real
+    # hardware must use the system clock, not a /clock topic that
+    # doesn't exist outside simulation. Omitting the key defaults it
+    # to false.
+
+    diff_cont:
+      type: diff_drive_controller/DiffDriveController
+
+    joint_broad:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    imu_broad:
+      type: imu_sensor_broadcaster/IMUSensorBroadcaster
+
+/asterixbot/diff_cont:
+  ros__parameters:
+    publish_rate: 50.0
+
+    # NOTE: on Jazzy, diff_drive_controller's cmd_vel input is always
+    # geometry_msgs/msg/TwistStamped. Publish stamped Twist to
+    # /asterixbot/cmd_vel (e.g. teleop_twist_keyboard --ros-args -p stamped:=true).
+
+    # How long (s) a received cmd_vel is considered valid before the
+    # controller zeroes velocity on its own.
+    cmd_vel_timeout: 0.5
+
+    # diff_drive_controller AUTO-PREPENDS its own node namespace ("asterixbot")
+    # to odom_frame_id/base_frame_id unless this is explicitly disabled.
+    # robot_state_publisher does NOT do this, so leaving it enabled splits
+    # the tf tree into "asterixbot/odom -> asterixbot/base_footprint" (disconnected)
+    # vs "base_footprint -> base_link -> ..." (bare, from robot_state_publisher).
+    tf_frame_prefix_enable: false
+
+    base_frame_id: base_footprint
+    odom_frame_id: odom
+
+    # The EKF (config/ekf.yaml) owns odom -> base_footprint now; this
+    # controller only reports wheel odometry (remapped to
+    # /asterixbot/wheel_odom). Covariances tell the EKF how far to trust it:
+    # forward speed is good, sideways ~0 (no lateral drive), but yaw rate
+    # is poor - skid-steer tyres scrub when turning (1.22x over-count in sim)
+    # and slip on the sand ramp - so the IMU gyro dominates rotation.
+    enable_odom_tf: false
+    pose_covariance_diagonal: [0.01, 0.01, 1000000.0, 1000000.0, 1000000.0, 0.1]
+    twist_covariance_diagonal: [0.004, 0.001, 1000000.0, 1000000.0, 1000000.0, 0.09]
+
+    left_wheel_names: ['front_left_wheel_joint', 'rear_left_wheel_joint']
+    right_wheel_names: ['front_right_wheel_joint', 'rear_right_wheel_joint']
+    wheel_separation: 0.256
+    wheel_radius: 0.045
+
+    # Skid-steer turn correction (sim uses 1.22). CALIBRATE on the real
+    # field: spin the robot a measured 360 deg (or 10 turns) with teleop,
+    # compare with the yaw in /asterixbot/odom, and set this to
+    # odom_yaw / true_yaw. Depends on tyres + floor, so measure on the mat.
+    wheel_separation_multiplier: 1.0
+
+    # Acceleration limits. The wheelbase is short (0.11 m between axles) and
+    # the centre of mass is ~0.12 m up, so the robot tips over above about
+    # g * 0.055 / 0.12 = 4.5 m/s^2 - an unlimited 0 -> 0.25 m/s step flipped
+    # it in simulation. Keep well below that.
+    linear.x.max_velocity: 0.4
+    linear.x.min_velocity: -0.4
+    linear.x.max_acceleration: 0.6
+    linear.x.max_deceleration: -0.8
+    linear.x.max_acceleration_reverse: -0.6
+    linear.x.max_deceleration_reverse: 0.8
+    angular.z.max_velocity: 2.0
+    angular.z.min_velocity: -2.0
+    angular.z.max_acceleration: 3.0
+    angular.z.max_deceleration: -4.0
+    angular.z.max_acceleration_reverse: -3.0
+    angular.z.max_deceleration_reverse: 4.0
+
+/asterixbot/imu_broad:
+  ros__parameters:
+    sensor_name: imu_sensor
+    frame_id: imu_link
+    # MPU6050_light: gyro noise + residual bias after calcOffsets() ~0.02
+    # rad/s; yaw is integrated gyro (no magnetometer) so its orientation
+    # covariance is large - the EKF only fuses the yaw RATE anyway.
+    static_covariance_orientation: [0.001, 0.0, 0.0, 0.0, 0.001, 0.0, 0.0, 0.0, 0.1]
+    static_covariance_angular_velocity: [0.0004, 0.0, 0.0, 0.0, 0.0004, 0.0, 0.0, 0.0, 0.0004]
+    static_covariance_linear_acceleration: [0.04, 0.0, 0.0, 0.0, 0.04, 0.0, 0.0, 0.0, 0.04]

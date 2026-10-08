@@ -2,15 +2,15 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>description</name>
-  <version>0.0.0</version>
-  <description>TODO: Package description</description>
-  <maintainer email="anillawambaki@gmail.com">anilla</maintainer>
-  <license>TODO: License declaration</license>
+  <version>1.0.0</version>
+  <description>Asterix robot model: URDF/xacro (chassis, wheels, lidar, IMU, offloader gate), meshes, ros2_control and Gazebo sensor definitions.</description>
+  <maintainer email="rideafrica254@gmail.com">Jimmy</maintainer>
+  <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <test_depend>ament_lint_auto</test_depend>
-  <test_depend>ament_lint_common</test_depend>
+  <exec_depend>urdf</exec_depend>
+  <exec_depend>xacro</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

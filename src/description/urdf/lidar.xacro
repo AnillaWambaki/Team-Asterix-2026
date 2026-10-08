@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <joint name="laser_joint" type="fixed">
+    <parent link="chassis"/>
+    <child link="laser_frame"/>
+    <!-- laser_frame = the scanner's spin axis. The lidar body is centred on
+         the plate's 4 mounting holes (x = 0.0635) and sits on the plate top
+         (z = 0.180) - half its height (0.0267) = 0.2067 -->
+    <origin xyz="0.0515 0 0.2067" rpy="0 0 0"/>
+  </joint>
+  <link name="laser_frame">
+    <visual>
+            <!-- rp_lidar.stl's spin axis is its +y; roll it upright -->
+            <!-- spin head is 12 mm off the mesh origin (motor bump points forward) -->
+            <origin xyz="0.012 0 0" rpy="${pi/2} 0 0"/>
+            <geometry>
+                <mesh filename="file://$(find description)/meshes/rp_lidar.stl" scale="1 1 1"/>
+            </geometry>
+            <material name="black"/>
+    </visual>
+    <collision><geometry><cylinder length="0.054" radius="0.036"/></geometry></collision>
+    <xacro:inertial_cylinder mass="0.05" length="0.054" radius="0.036">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </xacro:inertial_cylinder>
+  </link>
+  <gazebo reference="laser_frame">
+    <sensor name="laser" type="gpu_lidar">
+      <update_rate>10</update_rate>
+      <lidar>
+        <scan><horizontal><samples>360</samples><min_angle>-3.14159</min_angle><max_angle>3.14159</max_angle></horizontal></scan>
+        <range><min>0.12</min><max>12.0</max></range>
+      </lidar>
+      <topic>/asterixbot/scan</topic>
+      <gz_frame_id>laser_frame</gz_frame_id>
+    </sensor>
+  </gazebo>
+</robot>

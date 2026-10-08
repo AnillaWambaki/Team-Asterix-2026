@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <gazebo>
+    <plugin name="gz::sim::systems::DiffDrive" filename="gz-sim-diff-drive-system">
+      <left_joint>front_left_wheel_joint</left_joint>
+      <right_joint>front_right_wheel_joint</right_joint>
+      <left_joint>rear_left_wheel_joint</left_joint>
+      <right_joint>rear_right_wheel_joint</right_joint>
+      <wheel_separation>0.256</wheel_separation>   <!-- tyre centre to tyre centre, meters -->
+      <wheel_radius>0.045</wheel_radius>           <!-- must match the cylinder radius above -->
+      <topic>/asterixbot/cmd_vel</topic>
+      <frame_id>asterixbot/odom</frame_id>
+      <child_frame_id>asterixbot/base_link</child_frame_id>
+    </plugin>
+    <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>asterixbot/odom</odom_frame>
+      <robot_base_frame>asterixbot/base_link</robot_base_frame>
+      <odom_publish_frequency>50</odom_publish_frequency>
+      <odom_topic>/asterixbot/odom</odom_topic>
+      <tf_topic>/asterixbot/tf</tf_topic>
+    </plugin>
+    <plugin name="gz::sim::systems::JointStatePublisher" filename="gz-sim-joint-state-publisher-system">
+      <topic>/asterixbot/joint_states</topic>
+    </plugin>
+  </gazebo>
+</robot>

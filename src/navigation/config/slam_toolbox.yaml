@@ -1,0 +1,87 @@
+#here is the launh command
+#ros2 launch slam_toolbox online_async_launch.py slam_params_file:=$(ros2 pkg prefix navigation)/share/navigation/config/slam_toolbox.yaml use_sim_time:=false
+
+
+slam_toolbox:
+  ros__parameters:
+
+    # Solver
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
+
+    # Frames
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_footprint
+    scan_topic: /asterixbot/scan
+
+    # General
+    mode: mapping
+    use_map_saver: true
+    use_sim_time: false
+
+    # Map update
+    # tuned for the 3 x 6 m gamefield + 3-minute mapping phase: more
+    # frequent map updates and scans, range capped to the field size
+    map_update_interval: 1.0
+    resolution: 0.05
+    # Capped well below the field size on purpose: on the 7 deg ramps the
+    # whole robot pitches, and a scan plane 0.25 m up tilted 7 deg down hits
+    # the FLOOR ~2 m away (0.25 / tan 7deg). Those floor hits look like walls
+    # and tore the map in sim. Walls are never far away on this field.
+    max_laser_range: 1.8
+    minimum_time_interval: 0.5
+    transform_timeout: 0.2
+    tf_buffer_duration: 30.0
+
+    # Scan matching
+    use_scan_matching: true
+    use_scan_barycenter: true
+    minimum_travel_distance: 0.10
+    minimum_travel_heading: 0.15
+    scan_buffer_size: 20
+    scan_buffer_maximum_scan_distance: 10.0
+
+    # Loop closure
+    # NOTE: tightened after a false loop-closure caused the map to tear near
+    # the offloading stations - likely perceptual aliasing between
+    # similar-looking stations at short range. Higher response thresholds
+    # require a much more confident match before accepting a loop closure;
+    # a smaller search distance also stops it from considering candidates
+    # across a wider area where a wrong-but-similar-looking match could win.
+    #
+    # asterixbot sim (ground-truth logged): scan matching alone stayed within
+    # 1-6 cm for 90 s, then a false closure entering the right-hand ramp
+    # corridor (it looks like the long left corridor) jumped the pose 2.3 m.
+    # A 3-minute run only ever needs small corrections, so closures are now
+    # limited to +-0.75 m (loop_search_space_dimension) and must match better.
+    do_loop_closing: true
+    loop_search_maximum_distance: 1.0
+    loop_match_minimum_chain_size: 10
+    loop_match_maximum_variance_coarse: 3.0
+    loop_match_minimum_response_coarse: 0.5
+    loop_match_minimum_response_fine: 0.65
+
+    # Correlation parameters
+    correlation_search_space_dimension: 0.5
+    correlation_search_space_resolution: 0.01
+    correlation_search_space_smear_deviation: 0.1
+
+    # Loop search
+    loop_search_space_dimension: 1.5
+    loop_search_space_resolution: 0.05
+    loop_search_space_smear_deviation: 0.03
+
+    # Matcher
+    distance_variance_penalty: 0.5
+    angle_variance_penalty: 1.0
+    fine_search_angle_offset: 0.00349
+    coarse_search_angle_offset: 0.349
+    coarse_angle_resolution: 0.0349
+    minimum_angle_penalty: 0.9
+    minimum_distance_penalty: 0.5
+    use_response_expansion: true

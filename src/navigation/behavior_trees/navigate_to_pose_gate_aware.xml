@@ -1,0 +1,104 @@
+<!--
+  asterixbot NavigateToPose tree: copes with the dynamic gate on Path 2.
+
+  The gate is NOT in the static map (tools/erase_gate_from_map.py); the lidar
+  marks it in the costmaps when it is closed and clears it again once it has
+  seen through it (open).
+
+  1. Plan once per goal (GoalUpdatedController) - deliberately NO periodic
+     replanning. A 1 Hz replanner switches to Path 1 the instant the gate
+     appears, so the robot never gets the chance to see whether it reopens.
+  2. FollowWhileValid: IsPathValid is re-checked on every tick while driving.
+     If it fails the robot pauses 1 s and checks again (BlockedDebounce) - a
+     brief costmap blip near the ramp walls tripped it in testing; a closed
+     gate is still there a second later. Confirmed blocked -> stop following.
+  3. Recovery "BackUpWaitReroute" (first in the RoundRobin):
+       BackUp 0.30 m   - clear of the barrier, room to manoeuvre
+       Wait GATE_WAIT  - give the gate a chance to open; if it does, the lidar
+                         sees through it and the costmap clears it
+     then replan (every recovery ends with one): gate open -> Path 2 again
+     (saves the long way round), still closed -> it is still marked, so the
+     planner takes Path 1.
+     Tune the wait below (gate_wait): longer = more chance to catch the gate
+     opening, shorter = less time lost when it doesn't.
+
+  Nothing here clears the whole GLOBAL costmap (Nav2's default tree does),
+  which would erase the gate the robot just saw and send it straight back.
+-->
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <RecoveryNode number_of_retries="6" name="NavigateRecovery">
+
+      <PipelineSequence name="NavigateWithReplanning">
+        <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
+        <PlannerSelector selected_planner="{selected_planner}" default_planner="GridBased" topic_name="planner_selector"/>
+
+        <!-- Plan when the goal is new/updated and after every recovery
+             (the pipeline restarts), never periodically. -->
+        <GoalUpdatedController>
+          <RecoveryNode number_of_retries="1" name="ComputePathToPose">
+            <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
+            <Sequence>
+              <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
+              <!-- Around the robot only - keeps a gate seen further away. -->
+              <ClearCostmapAroundRobot name="ClearGlobalAroundRobot-Context" service_name="global_costmap/clear_around_global_costmap" reset_distance="0.5"/>
+            </Sequence>
+          </RecoveryNode>
+        </GoalUpdatedController>
+
+        <!-- Stop following the moment the current path becomes blocked. -->
+        <ReactiveSequence name="FollowWhileValid">
+          <Fallback name="PathValidOrConfirm">
+            <IsPathValid name="PathValid" path="{path}"/>
+            <!-- possibly blocked: stop, look again a second later -->
+            <Sequence name="ConfirmBlocked">
+              <Wait name="BlockedDebounce" wait_duration="1.0"/>
+              <IsPathValid name="PathBlockedCheck" path="{path}"/>
+            </Sequence>
+          </Fallback>
+          <RecoveryNode number_of_retries="1" name="FollowPath">
+            <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
+            <Sequence>
+              <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
+              <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
+            </Sequence>
+          </RecoveryNode>
+        </ReactiveSequence>
+      </PipelineSequence>
+
+      <!-- Recovery actions, one per failed attempt, in this order - each
+           followed by a replan (the main pipeline only plans per goal). -->
+      <ReactiveFallback name="RecoveryFallback">
+        <GoalUpdated/>
+        <Sequence name="RecoverThenReplan">
+        <RoundRobin name="RecoveryActions">
+          <!-- 1: blocked (closed gate): back off, wait for it, then the retry
+                  replans - Path 2 if it opened, Path 1 if not. -->
+          <Sequence name="BackUpWaitReroute">
+            <BackUp name="BackUpFromBlockage" backup_dist="0.30" backup_speed="0.10" time_allowance="8.0" error_code_id="{backup_error_code}"/>
+            <Wait name="GateWait" wait_duration="5.0"/>
+            <ClearEntireCostmap name="ClearLocalCostmap-BackUp" service_name="local_costmap/clear_entirely_local_costmap"/>
+          </Sequence>
+          <!-- 2: re-observe the surroundings (also helps AMCL). -->
+          <Spin spin_dist="1.57" error_code_id="{spin_error_code}"/>
+          <!-- 3: give a moving obstacle a moment. -->
+          <Wait name="ShortWait" wait_duration="2.0"/>
+          <!-- 4: last resort - forget obstacles near the robot only. -->
+          <Sequence name="ClearNearby">
+            <ClearCostmapAroundRobot name="ClearLocalAroundRobot" service_name="local_costmap/clear_around_local_costmap" reset_distance="1.0"/>
+            <ClearCostmapAroundRobot name="ClearGlobalAroundRobot" service_name="global_costmap/clear_around_global_costmap" reset_distance="1.0"/>
+          </Sequence>
+        </RoundRobin>
+        <!-- Replan from where the robot is now: Path 2 if the gate opened,
+             Path 1 if it is still marked closed. A failed replan isn't
+             fatal - the next attempt plans again. -->
+        <Fallback name="Replan">
+          <ComputePathToPose name="RecoveryReplan" goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
+          <AlwaysSuccess/>
+        </Fallback>
+        </Sequence>
+      </ReactiveFallback>
+
+    </RecoveryNode>
+  </BehaviorTree>
+</root>
