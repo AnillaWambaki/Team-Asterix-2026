@@ -1,0 +1,6 @@
+# Lightweight inference dependencies for classify_picam.py.
+# Install Picamera2 from the OS package manager, not pip:
+#   sudo apt install python3-picamera2
+ai-edge-litert>=1.4.0,<2.0.0
+numpy>=1.26,<1.28
+Pillow>=10.0
