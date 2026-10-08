@@ -10,7 +10,7 @@ ROS 2 Jazzy (Ubuntu 24.04) software for **Asterix**, our Robotics Dojo 2026 wast
 | `navigation` | slam_toolbox mapping phase (`mapping_run.py`), robot_localization EKF (wheels + gyro), AMCL, Nav2 (RPP controller, gate-aware behavior tree), tilt filter for ramp scans, maps |
 | `bringup` | Launch for simulation (`launch_sim`) and the real robot (`launch_robot`, `zingira_bringup`), controller configs, Gazebo dynamic-gate world, RViz configs, simulation test tools (`tools/`) |
 | `robot_2_hardware` | `ros2_control` hardware plugin: serial protocol to the motor-controller board (`r`/`s`/`m L R`/`b`) — see its README |
-| `vision` | Vision package (waste classifier lives on branch `asterix-picam-headless`) |
+| `vision` | Vision package, including the Asterix waste classifier in [`src/vision/model/asterix/`](src/vision/model/asterix/) |
 
 ## Build
 
