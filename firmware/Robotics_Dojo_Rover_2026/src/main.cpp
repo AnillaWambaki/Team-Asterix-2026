@@ -22,6 +22,7 @@
 //               ultrasonic pan (deg)
 //   u           ultrasonic distance   "<cm>"  (-1 = no echo)
 //   p           ping                  "pong"
+//   d           motor debug           "<pwmL> <pwmR> <pwm-per-tick> <fault>"
 //
 // Do not Serial.print anything else - the Pi parses every line it receives.
 // ==========================================================================
@@ -31,7 +32,11 @@ static void handleCommand(const char *line, Stream *reply) {
     switch (line[0]) {
         case 'm':
             if (sscanf(line + 1, "%f %f", &a, &b) == 2) {
+#if SWAP_SIDES
+                setTargetTicks(b, a);
+#else
                 setTargetTicks(a, b);
+#endif
             }
             break;
 
@@ -50,7 +55,11 @@ static void handleCommand(const char *line, Stream *reply) {
             char out[200];
             snprintf(out, sizeof(out),
                      "%ld %ld %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f",
-                     getLeftTicks(), getRightTicks(),
+#if SWAP_SIDES
+                     getRightTicksReported(), getLeftTicks(),
+#else
+                     getLeftTicks(), getRightTicksReported(),
+#endif
                      d.ax, d.ay, d.az, d.gx, d.gy, d.gz,
                      d.roll, d.pitch, d.yaw);
             reply->println(out);
@@ -71,6 +80,15 @@ static void handleCommand(const char *line, Stream *reply) {
         case 'p':
             reply->println("pong");
             break;
+
+        case 'd': {
+            int lp, rp; float ratio; bool fault;
+            getMotorDebug(lp, rp, ratio, fault);
+            char out[80];
+            snprintf(out, sizeof(out), "%d %d %.3f %d", lp, rp, ratio, fault ? 1 : 0);
+            reply->println(out);
+            break;
+        }
     }
 }
 
