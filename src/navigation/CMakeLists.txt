@@ -16,6 +16,8 @@ install(
   PROGRAMS
     scripts/mapping_run.py
     scripts/scan_level_filter.py
+    scripts/mission_manager.py
+    scripts/mission_logic.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

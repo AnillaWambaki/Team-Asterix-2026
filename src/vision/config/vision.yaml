@@ -1,0 +1,12 @@
+vision_publisher:
+  ros__parameters:
+    interval: 0.5            # s between camera frames / predictions
+    threshold: 0.60          # below this a frame counts as "uncertain"
+    vote_window: 5           # label is published once most of the last 5 agree
+    classify: true
+    gate_enabled: true
+    # Gate stop sign colour (OpenCV HSV: H 0-179). Red wraps, so low H > high H.
+    # UNCALIBRATED: check with the real camera and gate, then adjust.
+    gate_hsv_low: [170, 120, 70]
+    gate_hsv_high: [10, 255, 255]
+    gate_closed_fraction: 0.02   # share of the frame that must be the sign colour
