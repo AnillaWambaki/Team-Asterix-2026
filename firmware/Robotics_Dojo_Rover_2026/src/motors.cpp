@@ -146,7 +146,7 @@ void updatePID() {
     if (left_w.target != 0.0f && !left_w.fault && left_w.pwm != 0) {
         ratio = fabsf((float)left_w.pwm) / fabsf(left_w.target);
     }
-    right_w.pwm = (int)(right_w.target * ratio);
+    right_w.pwm = (int)(right_w.target * ratio * OPEN_LOOP_SCALE);
     right_ticks_est += right_w.target;
 #endif
 

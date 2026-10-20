@@ -20,6 +20,10 @@
 // Only the encoded (L_) side has encoders. The other side runs open-loop and its
 // ticks reported to the Pi are estimated from the commanded speed.
 #define RIGHT_HAS_ENCODER 0
+// Bench-measured (ESP32-only test): the non-encoded motors drive straight with the
+// encoded ones when given 110 PWM against their 180, so the open-loop side gets
+// the encoded side's PWM times this factor.
+#define OPEN_LOOP_SCALE 0.61f
 // Bench-measured motor polarity: with + commands both sides drove toward the
 // back of the robot (the end opposite the ultrasonic sensor), so both are
 // inverted. The left encoder direction was already correct (back = negative).
