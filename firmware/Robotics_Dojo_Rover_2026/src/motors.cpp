@@ -146,7 +146,13 @@ void updatePID() {
     if (left_w.target != 0.0f && !left_w.fault && left_w.pwm != 0) {
         ratio = fabsf((float)left_w.pwm) / fabsf(left_w.target);
     }
-    right_w.pwm = (int)(right_w.target * ratio * OPEN_LOOP_SCALE);
+    // The encoded side tops out at PWM_LIMIT, so the open-loop side never needs more
+    // than PWM_LIMIT * OPEN_LOOP_SCALE to keep up with it: cap it there, which keeps
+    // the 200 rpm motors well under their rated voltage.
+    const int open_max = (int)(PWM_LIMIT * OPEN_LOOP_SCALE) + 1;
+    right_w.pwm = constrain((int)(right_w.target * ratio * OPEN_LOOP_SCALE), -open_max, open_max);
+    // A stall/runaway cut on the encoded side stops this side too.
+    if (left_w.fault) right_w.pwm = 0;
     right_ticks_est += right_w.target;
 #endif
 
