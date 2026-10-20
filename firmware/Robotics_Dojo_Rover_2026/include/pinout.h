@@ -23,9 +23,10 @@
 // The non-encoded motors are rated 200 rpm, the encoded ones 110 rpm. Speed is
 // proportional to the average voltage (PWM duty), so equal speed needs
 // PWM_open = PWM_encoded * 110 / 200 = 0.55 (no load, e.g. wheels in the air).
-// On the ground the 200 rpm motors lose more speed under load: an ESP32-only
-// test drove straight at 110 vs 180 PWM = 0.61. Use ~0.61 on the ground.
-#define OPEN_LOOP_SCALE 0.55f
+// Tuned on the bench through the Pi: 0.61 and 0.55 both left the unencoded side too
+// fast, so it is lowered to 0.50. (An ESP32-only test had driven straight at 110 vs
+// 180 PWM = 0.61.)
+#define OPEN_LOOP_SCALE 0.50f
 // Bench-measured motor polarity: with + commands both sides drove toward the
 // back of the robot (the end opposite the ultrasonic sensor), so both are
 // inverted. The left encoder direction was already correct (back = negative).
