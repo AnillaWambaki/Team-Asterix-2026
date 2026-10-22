@@ -208,10 +208,10 @@ def generate_launch_description():
 
     # -------LAUNCH COMMANDS--------
     # Mapping mode (build/update a map):
-    #   ros2 launch bringup zingira_bringup.launch.py slam:=true
+    #   ros2 launch bringup asterixbot_bringup.launch.py slam:=true
     #
     # Navigation mode (robot + lidar only, no SLAM):
-    #   ros2 launch bringup zingira_bringup.launch.py
+    #   ros2 launch bringup asterixbot_bringup.launch.py
     #   (then, in a SEPARATE terminal, once that's stable:)
     #   ros2 launch navigation nav2_bringup.launch.py map:=<path/to/map.yaml>
 

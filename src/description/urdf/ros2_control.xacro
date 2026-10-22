@@ -51,20 +51,20 @@
   <xacro:unless value="$(arg sim_mode)">
 
     <!--
-      Reuses robot_2's Arduino hardware interface (robot_2_hardware,
-      built from src/internship2026). Swap the plugin/params here if
-      asterixbot ends up on different electronics.
+      Serial bridge to the ESP32-S3 motor/IMU board (robot_2_hardware plugin,
+      firmware in firmware/Robotics_Dojo_Rover_2026). It speaks the m/s/r/b
+      protocol described in that folder's README.
     -->
     <ros2_control name="RealRobotSystem" type="system">
 
       <hardware>
         <plugin>robot_2_hardware/Robot2System</plugin>
-        <param name="device">/dev/ttyUSB_ARDUINO</param>
+        <param name="device">/dev/ttyUSB_ESP32</param>
         <param name="baud_rate">115200</param>
         <param name="timeout_ms">100</param>
         <!-- TODO: set to asterixbot's motors/encoders (copied from robot_2) -->
         <param name="encoder_ticks_per_rev">1980</param>
-        <!-- Arduino PID period in SECONDS (Robot2System reads "pid_period") -->
+        <!-- ESP32 PID period in SECONDS (Robot2System reads "pid_period"; firmware PID_PERIOD_MS = 50) -->
         <param name="pid_period">0.05</param>
         <param name="wheel_radius">0.045</param>
       </hardware>
@@ -79,7 +79,7 @@
       <xacro:wheel_joint name="rear_right_wheel_joint"/>
 
       <!--
-        MPU6050 over I2C on the Arduino. Robot2System reads it in the same
+        MPU6050 over I2C on the ESP32. Robot2System reads it in the same
         serial exchange as the encoders and requires exactly these 10
         interfaces (SI units: rad, rad/s, m/s^2 - see the firmware's
         imu_driver.cpp). imu_broad (imu_sensor_broadcaster) publishes it as

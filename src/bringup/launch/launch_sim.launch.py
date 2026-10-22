@@ -40,7 +40,7 @@ def generate_launch_description():
             # defaults to 'false' (real robot) so that launch_robot.launch.py
             # doesn't need to pass anything extra. Sim must therefore set
             # this explicitly, or it would silently try to load the real
-            # Arduino hardware interface instead of GazeboSimSystem.
+            # ESP32 hardware interface instead of GazeboSimSystem.
             'sim_mode': 'true',
         }.items()
     )

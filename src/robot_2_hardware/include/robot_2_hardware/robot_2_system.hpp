@@ -81,13 +81,13 @@ private:
 
 
   // ==========================================================
-  // ARDUINO PROTOCOL
+  // ESP32 PROTOCOL
   // ==========================================================
 
   // Combined encoder + IMU query ('b' command) - replaces the old
   // separate requestEncoders()/requestImu() pair. Those required two
   // sequential blocking serial round trips per read() cycle, each
-  // gated by the Arduino's loop() only checking Serial.available()
+  // gated by the ESP32's loop() only checking its serial buffers
   // once per pass (with imu.update()'s I2C transaction also running
   // every loop() pass in between) - a meaningful chunk of the 33ms
   // controller_manager cycle budget was going into that second

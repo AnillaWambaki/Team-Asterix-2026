@@ -384,11 +384,11 @@ Robot2System::export_command_interfaces()
 // ============================================================
 // READ
 //
-// Arduino command:
+// ESP32 command:
 //
 // b
 //
-// Arduino response (single combined query - see requestCombined()):
+// ESP32 response (single combined query - see requestCombined()):
 //
 // left_ticks right_ticks ax ay az gx gy gz roll pitch yaw
 //
@@ -884,11 +884,11 @@ bool Robot2System::readLine(
 // ============================================================
 // REQUEST COMBINED (ENCODERS + IMU)
 //
-// Arduino command:
+// ESP32 command:
 //
 // b
 //
-// Arduino response:
+// ESP32 response:
 //
 // left_ticks right_ticks ax ay az gx gy gz roll pitch yaw
 // ============================================================

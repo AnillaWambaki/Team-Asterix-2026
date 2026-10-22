@@ -13,8 +13,8 @@ ssh "$HOST" 'set -e
   if pgrep -f "ros2_control_node|teleop_twist" > /dev/null; then
     echo "ROS is still running on the Pi - stop it first (Ctrl-C the launch and teleop tabs)."; exit 1
   fi
-  PORT=$(readlink -f /dev/ttyUSB_ARDUINO 2>/dev/null || true)
-  [ -e "$PORT" ] || { echo "ESP32 not found (/dev/ttyUSB_ARDUINO missing) - check the USB cable."; ls /dev/ttyACM* /dev/ttyUSB* 2>&1; exit 1; }
+  PORT=$(readlink -f /dev/ttyUSB_ESP32 2>/dev/null || true)
+  [ -e "$PORT" ] || { echo "ESP32 not found (/dev/ttyUSB_ESP32 missing) - check the USB cable."; ls /dev/ttyACM* /dev/ttyUSB* 2>&1; exit 1; }
   echo "flashing via $PORT"
   cd /tmp && ~/esp/bin/esptool --chip esp32s3 -p "$PORT" -b 460800 write-flash \
     0x0 bootloader.bin 0x8000 partitions.bin 0xe000 boot_app0.bin 0x10000 firmware.bin

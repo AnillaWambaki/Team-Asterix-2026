@@ -1,7 +1,7 @@
 # Rover ESP32-S3 firmware
 
 Speaks the protocol of the Pi's `robot_2_hardware` ros2_control plugin
-(`src/robot_2_hardware`), so `ros2 launch bringup zingira_bringup.launch.py`
+(`src/robot_2_hardware`), so `ros2 launch bringup asterixbot_bringup.launch.py`
 drives the motors through `diff_drive_controller` with no Pi-side code changes.
 
 Protocol: ASCII lines, 115200 8N1. Commands are accepted on both the native USB
@@ -26,11 +26,15 @@ Motors stop on their own if no `m` arrives for 500 ms.
   (`sudo raspi-config` -> Interface -> Serial: login shell NO, hardware YES);
   device is `/dev/ttyAMA0`.
 
-Point `device` in `src/description/urdf/ros2_control.xacro` at it, or create the
-`/dev/ttyUSB_ARDUINO` symlink the xacro already uses:
-`/etc/udev/rules.d/99-rover.rules`
-`SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", SYMLINK+="ttyUSB_ARDUINO"`
-(then `sudo udevadm control --reload && sudo udevadm trigger`).
+The ROS plugin opens `/dev/ttyUSB_ESP32` (set in `src/description/urdf/ros2_control.xacro`).
+Create that name once on the Pi with the udev rule in this repo:
+```
+sudo cp ~/RDJ-2026/firmware/udev/99-asterixbot-esp32.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger
+ls -l /dev/ttyUSB_ESP32          # -> ttyACM0 (replug the board if it is missing)
+```
+If you still have the old `ttyUSB_ARDUINO` rule from the Arduino days, remove it:
+`grep -l ttyUSB_ARDUINO /etc/udev/rules.d/*` and delete those lines.
 
 ## Test without ROS
 ```

@@ -69,7 +69,7 @@ The map is written from the node's own `/map` subscription, so nothing depends o
 
 ```bash
 # terminal 1 (Pi): robot + lidar + slam_toolbox
-ros2 launch bringup zingira_bringup.launch.py slam:=true
+ros2 launch bringup asterixbot_bringup.launch.py slam:=true
 # terminal 2: timer + auto-save (start it on the "go" signal)
 ros2 run navigation mapping_run.py
 # terminal 3: drive
@@ -137,7 +137,7 @@ Topics: `diff_cont` → `/asterixbot/wheel_odom` (no TF), IMU → `/asterixbot/i
 ros2 launch bringup launch_sim.launch.py gui:=false localization:=true     spawn_x:=0.3 spawn_y:=0.3 spawn_yaw:=0.0 map:=<path>/gamefield_sim.yaml
 
 # real robot: robot + lidar + EKF, then map_server + AMCL (+ filter)
-ros2 launch bringup zingira_bringup.launch.py
+ros2 launch bringup asterixbot_bringup.launch.py
 ros2 launch navigation amcl.launch.py map:=$HOME/RDJ-2026/src/navigation/maps/gamefield.yaml
 # (or nav2_bringup.launch.py, which runs the same localization plus Nav2)
 ```
@@ -199,7 +199,7 @@ ros2 launch navigation nav2_bringup.launch.py use_sim_time:=true localization:=f
 python3 src/bringup/tools/gate.py close      # or open, while it runs
 
 # real robot
-ros2 launch bringup zingira_bringup.launch.py
+ros2 launch bringup asterixbot_bringup.launch.py
 ros2 launch navigation nav2_bringup.launch.py map:=<path>/gamefield.yaml
 ```
 

@@ -7,8 +7,8 @@
     base_class_type="hardware_interface::SystemInterface">
 
     <description>
-      Hardware interface for Robot 2 using an Arduino Uno,
-      L298 motor drivers, and two quadrature encoder feedback channels.
+      Hardware interface for Asterix using an ESP32-S3 motor/IMU board
+      (BTS7960 motor drivers, quadrature encoder feedback).
     </description>
 
   </class>

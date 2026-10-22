@@ -30,7 +30,7 @@ def generate_launch_description():
             'use_sim_time': 'false',
             'use_ros2_control': 'true',
             # Selects the real-robot <ros2_control> block in
-            # ros2_control.xacro (Arduino/L298 via robot_2_hardware)
+            # ros2_control.xacro (ESP32/BTS7960 via robot_2_hardware)
             # instead of GazeboSimSystem.
             'sim_mode': 'false',
         }.items()
@@ -148,8 +148,8 @@ def generate_launch_description():
     #export ROS_DOMAIN_ID=0
     #export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
     #export ROS_STATIC_PEERS=100.111.115.9
-    #picocom -b 57600 /dev/ttyUSB_ARDUINO
-    #ls -l /dev/ttyUSB_ARDUINO
+    #picocom -b 115200 /dev/ttyUSB_ESP32
+    #ls -l /dev/ttyUSB_ESP32
     #ros2 control list_controllers -c /asterixbot/controller_manager
     #ros2 control list_hardware_components -c /asterixbot/controller_manager
     #vcgencmd get_throttled

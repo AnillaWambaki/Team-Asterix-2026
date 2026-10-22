@@ -128,7 +128,7 @@ def generate_launch_description():
 
     # -------LAUNCH COMMAND--------
     # First, in another terminal, bring up the robot itself:
-    #   ros2 launch bringup zingira_bringup.launch.py
+    #   ros2 launch bringup asterixbot_bringup.launch.py
     # Then, once that's stable, bring up localization/navigation/twist_mux:
     #   ros2 launch navigation nav2_bringup.launch.py
     # Simulation (launch_sim.launch.py ... localization:=true already runs AMCL):

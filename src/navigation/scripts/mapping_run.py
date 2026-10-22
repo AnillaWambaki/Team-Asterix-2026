@@ -3,7 +3,7 @@
 Timed mapping phase for the gamefield.
 
 Runs alongside slam_toolbox (launch_sim.launch.py, or
-zingira_bringup.launch.py slam:=true on the robot) and:
+asterixbot_bringup.launch.py slam:=true on the robot) and:
 
   1. waits until SLAM is up (map -> base_footprint TF exists),
   2. starts a countdown of `duration` seconds (default 180 = the 3-minute

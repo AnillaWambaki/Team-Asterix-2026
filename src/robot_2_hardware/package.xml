@@ -7,7 +7,7 @@
 
   <description>
     ROS 2 control hardware interface for Robot 2 using
-    an Arduino Uno, L298 motor drivers, and encoder feedback.
+    an ESP32-S3 board, BTS7960 motor drivers, and encoder feedback.
   </description>
 
   <maintainer email="kabirud080@gmail.com">

@@ -2,7 +2,7 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
   <!--
-    IMU (MPU6050 on the Arduino). imu_link is assumed to sit at the chassis
+    IMU (MPU6050 on the ESP32). imu_link is assumed to sit at the chassis
     centre with its axes aligned to base_link (x forward, y left, z up).
     If the real board is mounted rotated, change this joint's rpy to match -
     robot_localization transforms the IMU into base_footprint using it.
