@@ -91,9 +91,16 @@ def main():
     goal.pose.pose.orientation.z = math.sin(a.goal_yaw / 2)
     goal.pose.pose.orientation.w = math.cos(a.goal_yaw / 2)
     t0 = time.time()
-    fut = client.send_goal_async(goal)
-    rclpy.spin_until_future_complete(n, fut)
-    handle = fut.result()
+    handle = None
+    for attempt in range(3):               # a lost reply must not hang the test forever
+        fut = client.send_goal_async(goal)
+        rclpy.spin_until_future_complete(n, fut, timeout_sec=20.0)
+        if fut.done():
+            handle = fut.result()
+            break
+        print('no answer from Nav2 to the goal request, retrying', flush=True)
+    if handle is None:
+        raise SystemExit('Nav2 never answered the goal request')
     if not handle.accepted:
         raise SystemExit('goal rejected')
     print(f'goal sent: world ({a.goal_world[0]:.2f}, {a.goal_world[1]:.2f})', flush=True)

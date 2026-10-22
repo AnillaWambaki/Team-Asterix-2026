@@ -15,15 +15,17 @@ SPAWN_X=${SPAWN_X:--1.15}; SPAWN_Y=${SPAWN_Y:-0.25}; SPAWN_YAW=${SPAWN_YAW:--1.5
 GOAL_X=${GOAL_X:--1.15}; GOAL_Y=${GOAL_Y:--2.0}
 TOOLS=$(cd "$(dirname "$0")" && pwd)
 
+# Keep the simulation off the real robot's ROS network (same /asterixbot names, same domain):
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 source /opt/ros/jazzy/setup.bash; source "${WS:-$HOME/RDJ-2026}/install/setup.bash"
 bash "$TOOLS/sim_cleanup.sh" > /dev/null
 ros2 launch bringup launch_sim.launch.py gui:=false localization:=true \
   spawn_x:=$SPAWN_X spawn_y:=$SPAWN_Y spawn_yaw:=$SPAWN_YAW > /tmp/gate_sim.log 2>&1 &
-for i in $(seq 1 60); do sleep 2; ros2 control list_controllers -c /asterixbot/controller_manager 2>/dev/null | grep -c " active" | grep -q 2 && break; done
+for i in $(seq 1 60); do sleep 2; timeout 8 ros2 control list_controllers -c /asterixbot/controller_manager 2>/dev/null | grep -c " active" | grep -q 2 && break; done
 python3 "$TOOLS/gate.py" "$([ "$GATE" = closed ] && echo close || echo open)"
 ros2 run ros_gz_bridge parameter_bridge /world/gamefield/dynamic_pose/info@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V > /tmp/gt_bridge.log 2>&1 &
 ros2 launch navigation nav2_bringup.launch.py use_sim_time:=true localization:=false > /tmp/gate_nav2.log 2>&1 &
-for i in $(seq 1 60); do sleep 2; ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q active && break; done
+for i in $(seq 1 60); do sleep 2; timeout 8 ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q active && break; done
 echo "nav2: bt_navigator $(ros2 lifecycle get /bt_navigator 2>&1)"
 sleep 3
 EXTRA=""

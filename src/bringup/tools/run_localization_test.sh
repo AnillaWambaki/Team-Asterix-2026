@@ -4,11 +4,13 @@
 # Gazebo ground truth.
 #   bash run_localization_test.sh
 TOOLS=$(cd "$(dirname "$0")" && pwd)
+# Keep the simulation off the real robot's ROS network (same /asterixbot names, same domain):
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 source /opt/ros/jazzy/setup.bash; source "${WS:-$HOME/RDJ-2026}/install/setup.bash"
 bash "$TOOLS/sim_cleanup.sh" > /dev/null
 ros2 launch bringup launch_sim.launch.py gui:=false localization:=true \
   spawn_x:=0.3 spawn_y:=0.3 spawn_yaw:=0.0 > /tmp/loc_sim.log 2>&1 &
-for i in $(seq 1 60); do sleep 2; ros2 control list_controllers -c /asterixbot/controller_manager 2>/dev/null | grep -c " active" | grep -q 2 && break; done
+for i in $(seq 1 60); do sleep 2; timeout 8 ros2 control list_controllers -c /asterixbot/controller_manager 2>/dev/null | grep -c " active" | grep -q 2 && break; done
 sleep 5
 echo "amcl: $(ros2 lifecycle get /amcl 2>&1)"
 ros2 run ros_gz_bridge parameter_bridge /world/gamefield/dynamic_pose/info@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V > /tmp/gt_bridge.log 2>&1 &
