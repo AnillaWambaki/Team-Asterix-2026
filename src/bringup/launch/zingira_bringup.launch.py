@@ -123,15 +123,16 @@ def generate_launch_description():
     # 3. slam_toolbox (starts after lidar node comes up) - MAPPING ONLY,
     # only included at all when slam:=true is passed.
     # -----------------------------
+    # Not slam_toolbox's own online_async_launch.py: that fires CONFIGURE the instant the
+    # process starts and fails ("Failed to make transition 'TRANSITION_CONFIGURE'") on a
+    # slow Raspberry Pi. slam_toolbox_robust.launch.py waits until the node is ready.
     slam_toolbox = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
-            [
-                os.path.join(
-                    get_package_share_directory("slam_toolbox"),
-                    "launch",
-                    "online_async_launch.py",
-                )
-            ]
+            os.path.join(
+                get_package_share_directory("bringup"),
+                "launch",
+                "slam_toolbox_robust.launch.py",
+            )
         ),
         launch_arguments={
             'slam_params_file': os.path.join(
