@@ -24,6 +24,12 @@ long getRightTicksReported();
 // Debug: last PWM per side, learned PWM-per-tick ratio, runaway fault flag.
 void getMotorDebug(int &left_pwm, int &right_pwm, float &ff_ratio, bool &fault);
 
+// Heading hold: feed the IMU yaw (rad, CCW+, wrapped to +/-pi) and yaw rate (rad/s) every loop.
+void setHeadingState(float yaw, float gz);
+void setHeadingHold(bool enabled);
+// Debug: hold active, yaw error (rad), and the speed trim in ticks per period.
+void getHeadingDebug(bool &active, float &yaw_error, float &trim, bool &latched);
+
 // Re-sync PID to the encoder counters (call after resetEncoders()).
 void resetPID();
 

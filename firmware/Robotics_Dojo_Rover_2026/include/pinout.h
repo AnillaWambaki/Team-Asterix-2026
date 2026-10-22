@@ -26,7 +26,7 @@
 // Tuned on the bench through the Pi: 0.61 and 0.55 both left the unencoded side too
 // fast, so it is lowered to 0.50. (An ESP32-only test had driven straight at 110 vs
 // 180 PWM = 0.61.)
-#define OPEN_LOOP_SCALE 0.50f
+#define OPEN_LOOP_SCALE 0.75f
 // Bench-measured motor polarity: with + commands both sides drove toward the
 // back of the robot (the end opposite the ultrasonic sensor), so both are
 // inverted. The left encoder direction was already correct (back = negative).
@@ -38,6 +38,17 @@
 // mirrored key pair (u/o, m/.) was inverted while forward/back were fine, so
 // the Pi's left wheel is the encoded (L_ pins) side. Leave off.
 #define SWAP_SIDES 0
+
+// --- HEADING HOLD (IMU) ---
+// While the Pi commands (nearly) equal wheel speeds, hold the yaw the robot had when
+// the straight run began by trimming the two sides' speed targets against each other.
+// Turn it OFF (0) for autonomous driving: Nav2 steers with small speed differences
+// and a heading hold would fight it. The 'h 0' / 'h 1' serial command overrides at runtime.
+#define HEADING_HOLD_DEFAULT 1
+// +1 if the MPU6050's gz is positive when the robot turns counter-clockwise seen from
+// above (the REP-103 convention the Pi uses). If the correction pushes the wrong way,
+// set -1. (Twist the lifted robot by hand while driving forward and check it matches 'l'.)
+#define IMU_YAW_SIGN 1
 
 // --- I2C / MPU6050 ---
 #define IMU_SDA 8
@@ -53,4 +64,4 @@
 #define PI_RX 41
 #define PI_TX 42
 
-#endif // PINOUT_H
+#endif // PINOUT_H

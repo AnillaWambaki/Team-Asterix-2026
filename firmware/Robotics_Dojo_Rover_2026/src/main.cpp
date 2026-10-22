@@ -22,7 +22,8 @@
 //               ultrasonic pan (deg)
 //   u           ultrasonic distance   "<cm>"  (-1 = no echo)
 //   p           ping                  "pong"
-//   d           motor debug           "<pwmL> <pwmR> <pwm-per-tick> <fault>"
+//   d           motor debug           "<pwmL> <pwmR> <pwm-per-tick> <fault> <holdActive> <yawErr> <trim> <holdLatched>"
+//   h <0|1>     heading hold off/on   (no reply)
 //
 // Do not Serial.print anything else - the Pi parses every line it receives.
 // ==========================================================================
@@ -81,11 +82,18 @@ static void handleCommand(const char *line, Stream *reply) {
             reply->println("pong");
             break;
 
+        case 'h':                       // h 0 / h 1: heading hold off / on
+            if (sscanf(line + 1, "%f", &a) == 1) setHeadingHold(a != 0);
+            break;
+
         case 'd': {
             int lp, rp; float ratio; bool fault;
             getMotorDebug(lp, rp, ratio, fault);
-            char out[80];
-            snprintf(out, sizeof(out), "%d %d %.3f %d", lp, rp, ratio, fault ? 1 : 0);
+            bool hh, latched; float herr, trim;
+            getHeadingDebug(hh, herr, trim, latched);
+            char out[120];
+            snprintf(out, sizeof(out), "%d %d %.3f %d %d %.3f %.2f %d", lp, rp, ratio, fault ? 1 : 0,
+                     hh ? 1 : 0, herr, trim, latched ? 1 : 0);
             reply->println(out);
             break;
         }
@@ -102,6 +110,10 @@ void setup() {
 
 void loop() {
     updateIMU();
+    {
+        ImuData imu = getIMU();
+        setHeadingState(imu.yaw, imu.gz);
+    }
     updatePID();
 
     char line[96];
