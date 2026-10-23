@@ -42,8 +42,6 @@ class PreviewState:
 
 
 def start_preview(port):
-    import cv2
-
     state = PreviewState()
 
     class PreviewHandler(BaseHTTPRequestHandler):
@@ -109,8 +107,20 @@ def start_preview(port):
     return server, state
 
 
-def publish_preview(state, rgb, status):
-    import cv2
+def encode_preview_jpeg(rgb, status):
+    """Status text over the frame, as JPEG bytes. OpenCV if installed, else Pillow."""
+    try:
+        import cv2
+    except ImportError:
+        import io
+        from PIL import Image, ImageDraw
+        image = Image.fromarray(rgb)
+        draw = ImageDraw.Draw(image)
+        draw.text((13, 13), status, fill=(0, 0, 0))
+        draw.text((12, 12), status, fill=(0, 255, 0))
+        buffer = io.BytesIO()
+        image.save(buffer, format="JPEG", quality=80)
+        return buffer.getvalue()
 
     frame = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
     cv2.putText(
@@ -130,8 +140,13 @@ def publish_preview(state, rgb, status):
     )
     if not ok:
         raise RuntimeError("Could not encode camera frame for browser preview.")
+    return encoded.tobytes()
+
+
+def publish_preview(state, rgb, status):
+    jpeg = encode_preview_jpeg(rgb, status)
     with state.condition:
-        state.jpeg = encoded.tobytes()
+        state.jpeg = jpeg
         state.sequence += 1
         state.condition.notify_all()
 
