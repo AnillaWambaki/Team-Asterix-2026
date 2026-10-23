@@ -31,6 +31,14 @@ for v in 3.34.0 3.33.1; do
 done
 [ -n "$WHEEL" ] || die "no hailo_dataflow_compiler-3.34.0 or -3.33.1 .whl in $DOWNLOADS ($(ls "$DOWNLOADS" | grep -i dataflow_compiler || echo 'none found'))"
 echo "compiler: $(basename "$WHEEL")  ->  Model Zoo $MZ_TAG"
+# Installing straight from /mnt/c (OneDrive) fails with "Cannot allocate memory" while
+# extracting the ~500 MB wheel; copy it onto the Linux filesystem first.
+mkdir -p "$WORK/wheels"
+LOCAL_WHEEL="$WORK/wheels/$(basename "$WHEEL")"
+if [ "$(stat -c %s "$LOCAL_WHEEL" 2>/dev/null)" != "$(stat -c %s "$WHEEL")" ]; then
+    cp "$WHEEL" "$LOCAL_WHEEL"
+fi
+WHEEL=$LOCAL_WHEEL
 [ -f "$ONNX" ] || die "missing $ONNX (re-export the .pt with end2end=True, opset 21)"
 command -v uv >/dev/null || die "uv not installed (curl -LsSf https://astral.sh/uv/install.sh | sh)"
 
@@ -72,7 +80,8 @@ dfc_env/bin/hailo -h > /dev/null || die "the hailo CLI does not run after instal
 uv pip list -p dfc_env/bin/python 2>/dev/null | grep -i hailo
 MZ=mz_$MZ_TAG
 [ -d "$MZ" ] || git clone -q --depth 1 --branch $MZ_TAG https://github.com/hailo-ai/hailo_model_zoo.git "$MZ"
-dfc_env/bin/python -c "import hailo_model_zoo" 2>/dev/null || uv pip install -p dfc_env/bin/python -e "$MZ"
+# check for the CLI, not "import hailo_model_zoo": any hailo_model_zoo/ folder in $WORK fakes that
+[ -x dfc_env/bin/hailomz ] || uv pip install -p dfc_env/bin/python -e "$MZ"
 
 # --- compile ------------------------------------------------------------------------
 mkdir -p "$WORK/out" && cd "$WORK/out"
