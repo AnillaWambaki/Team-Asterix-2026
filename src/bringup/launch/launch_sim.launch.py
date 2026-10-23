@@ -125,9 +125,11 @@ def generate_launch_description():
         launch_arguments={
             # gui:=false runs the server only (no Gazebo window) - lighter
             # on WSL2 without a GPU; use RViz to watch instead.
+            # gz_sim.launch.py runs this through a shell, so the world path is
+            # quoted: the workspace path may contain spaces ("git clones").
             "gz_args": [
-                PythonExpression(["'-r -v4 ' if '", gui, "' == 'false' else '-r -s -v4 '"]),
-                world,
+                PythonExpression(["'-r -s -v4 ' if '", gui, "' == 'false' else '-r -v4 '"]),
+                "'", world, "'",
             ],
             "on_exit_shutdown": "true",
         }.items(),
