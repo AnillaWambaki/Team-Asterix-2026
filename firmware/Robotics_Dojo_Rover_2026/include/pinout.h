@@ -17,9 +17,15 @@
 #define R_ENC_B 18
 
 // --- BENCH-MEASURED WIRING FLAGS ---
-// Only the encoded (L_) side has encoders. The other side runs open-loop and its
-// ticks reported to the Pi are estimated from the commanded speed.
-#define RIGHT_HAS_ENCODER 0
+// Wheel layout (2026-10-23): each side has a 110 rpm ENCODED motor at the REAR and a
+// 200 rpm plain motor at the FRONT, wired in parallel to that side's single BTS7960
+// (only 2 driver channels exist, so front and rear on a side always get the same PWM).
+// Both sides now run closed-loop on their rear encoder.
+#define RIGHT_HAS_ENCODER 1
+// Flip an encoder's counting direction (1) if that side reports negative ticks while
+// its wheels roll FORWARD. Re-check both after rearranging motors.
+#define LEFT_ENC_INVERT 0
+#define RIGHT_ENC_INVERT 0
 // The non-encoded motors are rated 200 rpm, the encoded ones 110 rpm. Speed is
 // proportional to the average voltage (PWM duty), so equal speed needs
 // PWM_open = PWM_encoded * 110 / 200 = 0.55 (no load, e.g. wheels in the air).

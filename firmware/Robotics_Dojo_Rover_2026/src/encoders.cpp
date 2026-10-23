@@ -9,7 +9,7 @@ static volatile long right_tick_count = 0;
 // Interrupt Service Routines (ISRs) stored in IRAM for high-speed execution
 void IRAM_ATTR leftEncoderISR() {
     int b_val = digitalRead(L_ENC_B);
-    if (b_val == LOW) {
+    if ((b_val == LOW) != LEFT_ENC_INVERT) {
         left_tick_count++;
     } else {
         left_tick_count--;
@@ -18,8 +18,8 @@ void IRAM_ATTR leftEncoderISR() {
 
 void IRAM_ATTR rightEncoderISR() {
     int b_val = digitalRead(R_ENC_B);
-    // Note: If right motor is mounted mirrored to left, swap ++ and --
-    if (b_val == LOW) {
+    // RIGHT_ENC_INVERT (pinout.h) flips the direction if the motor is mounted mirrored
+    if ((b_val == LOW) != RIGHT_ENC_INVERT) {
         right_tick_count++;
     } else {
         right_tick_count--;
