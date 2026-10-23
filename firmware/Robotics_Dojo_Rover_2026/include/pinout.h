@@ -44,7 +44,7 @@
 // the straight run began by trimming the two sides' speed targets against each other.
 // Turn it OFF (0) for autonomous driving: Nav2 steers with small speed differences
 // and a heading hold would fight it. The 'h 0' / 'h 1' serial command overrides at runtime.
-#define HEADING_HOLD_DEFAULT 1
+#define HEADING_HOLD_DEFAULT 0
 // +1 if the MPU6050's gz is positive when the robot turns counter-clockwise seen from
 // above (the REP-103 convention the Pi uses). If the correction pushes the wrong way,
 // set -1. (Twist the lifted robot by hand while driving forward and check it matches 'l'.)
