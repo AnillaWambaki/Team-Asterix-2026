@@ -26,10 +26,21 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 WHEEL=$(ls "$DOWNLOADS"/hailo_dataflow_compiler-${DFC_VERSION}-*.whl 2>/dev/null | head -1 || true)
 [ -n "$WHEEL" ] || die "no hailo_dataflow_compiler-${DFC_VERSION}-*.whl in $DOWNLOADS"
 [ -f "$ONNX" ] || die "missing $ONNX (re-export the .pt with end2end=True, opset 21)"
-dpkg -s libgraphviz-dev >/dev/null 2>&1 || die "run: sudo apt install -y libgraphviz-dev"
 command -v uv >/dev/null || die "uv not installed (curl -LsSf https://astral.sh/uv/install.sh | sh)"
 
-# --- calibration images from the Roboflow dataset ----------------------------------
+# The compiler needs pygraphviz, which builds against Graphviz headers. Without sudo for
+# libgraphviz-dev, unpack that package into $WORK/gvdev and build against it.
+cd "$WORK"
+[ -d dfc_env ] || uv venv -q -p 3.12 dfc_env
+if ! dfc_env/bin/python -c "import pygraphviz" 2>/dev/null; then
+    G=$WORK/gvdev; mkdir -p "$G" && (cd "$G" && apt download libgraphviz-dev && for d in *.deb; do dpkg -x "$d" root; done)
+    CFLAGS="-I$G/root/usr/include" LDFLAGS="-L$G/root/usr/lib/x86_64-linux-gnu" \
+        uv pip install -p dfc_env/bin/python --no-cache pygraphviz
+fi
+
+# --- calibration images ---------------------------------------------------------------
+# Reuses $WORK/calib if it already has >= 64 images (e.g. the generic coco128 set);
+# delete it to rebuild from the Roboflow rdj2026 dataset, which gives better accuracy.
 CALIB=$WORK/calib
 if [ ! -d "$CALIB" ] || [ "$(ls "$CALIB" | wc -l)" -lt 64 ]; then
     DATAZIP=""
@@ -47,7 +58,6 @@ echo "calibration images: $(ls "$CALIB" | wc -l)"
 
 # --- compiler + model zoo -----------------------------------------------------------
 cd "$WORK"
-[ -d dfc_env ] || uv venv -q -p 3.12 dfc_env
 if ! dfc_env/bin/python -c "import hailo_sdk_client" 2>/dev/null; then
     uv pip install -p dfc_env/bin/python "$WHEEL"
 fi
