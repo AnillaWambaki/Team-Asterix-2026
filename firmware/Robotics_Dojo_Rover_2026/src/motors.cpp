@@ -22,11 +22,6 @@ float Kd = 0.0;
 
 // Heading hold (IMU), see pinout.h. Gains act on the yaw error and yaw rate and give a
 // differential speed trim in ticks per period.
-// A wheel clearly turning AGAINST its target (|ticks| >= WRONG_WAY_TICKS per period) for
-// this many periods is cut at once: a wrong motor/encoder direction after rewiring.
-const int WRONG_WAY_PERIODS = 6;          // 0.3 s
-const float WRONG_WAY_TICKS = 3.0f;
-
 const float HH_KP = 60.0f;        // ticks per rad of heading error
 const float HH_KI = 25.0f;        // ticks per rad*s (removes a constant left/right mismatch)
 const float HH_KD = 15.0f;        // ticks per rad/s (damping, from the gyro)
@@ -41,12 +36,11 @@ struct Wheel {
     float prev_error;
     long prev_ticks;
     int bad_periods;
-    int wrong_way;
     bool fault;
     int pwm;            // last applied (for debug)
 };
-static Wheel left_w = {0, 0, 0, 0, 0, 0, 0, false, 0};
-static Wheel right_w = {0, 0, 0, 0, 0, 0, 0, false, 0};
+static Wheel left_w = {0, 0, 0, 0, 0, 0, false, 0};
+static Wheel right_w = {0, 0, 0, 0, 0, 0, false, 0};
 
 // PWM needed per (tick per period). Learned from the encoded left wheels and
 // used to drive the right side, which has no encoder, open-loop.
@@ -70,7 +64,6 @@ static int stepPID(Wheel &w, long ticks) {
         w.integral = 0;
         w.prev_error = 0;
         w.bad_periods = 0;
-        w.wrong_way = 0;
         w.fault = false;
         return 0;
     }
@@ -85,16 +78,6 @@ static int stepPID(Wheel &w, long ticks) {
 
     float out = Kp * error + Ki * w.integral + Kd * (error - w.prev_error);
     w.prev_error = error;
-
-    // Wrong-direction guard: clearly moving against the target -> cut now.
-    if (measured * target < 0 && fabsf(measured) >= WRONG_WAY_TICKS) {
-        if (++w.wrong_way >= WRONG_WAY_PERIODS) {
-            w.fault = true;
-            return 0;
-        }
-    } else {
-        w.wrong_way = 0;
-    }
 
     // Runaway / dead-encoder guard: full power but not moving, or moving the
     // wrong way (e.g. an inverted encoder makes the PID push harder and harder).
@@ -193,8 +176,8 @@ void setTargetTicks(float left, float right) {
 }
 
 void resetPID() {
-    left_w = {left_w.target, 0, 0, 0, getLeftTicks(), 0, 0, false, 0};
-    right_w = {right_w.target, 0, 0, 0, getRightTicks(), 0, 0, false, 0};
+    left_w = {left_w.target, 0, 0, 0, getLeftTicks(), 0, false, 0};
+    right_w = {right_w.target, 0, 0, 0, getRightTicks(), 0, false, 0};
     right_ticks_est = 0;
     hh_active = false; hh_latched = false; hh_u = hh_error = hh_integral = 0;
     last_pid_ms = millis();
