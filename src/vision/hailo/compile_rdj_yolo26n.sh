@@ -67,6 +67,9 @@ cd "$WORK"
 if ! dfc_env/bin/python -c "import hailo_sdk_client" 2>/dev/null; then
     uv pip install -p dfc_env/bin/python "$WHEEL"
 fi
+# Hailo's install check: the hailo CLI runs and the hailo packages are installed
+dfc_env/bin/hailo -h > /dev/null || die "the hailo CLI does not run after installing $WHEEL"
+uv pip list -p dfc_env/bin/python 2>/dev/null | grep -i hailo
 MZ=mz_$MZ_TAG
 [ -d "$MZ" ] || git clone -q --depth 1 --branch $MZ_TAG https://github.com/hailo-ai/hailo_model_zoo.git "$MZ"
 dfc_env/bin/python -c "import hailo_model_zoo" 2>/dev/null || uv pip install -p dfc_env/bin/python -e "$MZ"
