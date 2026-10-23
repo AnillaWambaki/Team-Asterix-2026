@@ -3,7 +3,8 @@
 # Raspberry Pi AI HAT+ (Hailo-8L). Run in WSL/x86-64 Linux, not on the Pi.
 #
 # Needs, in $DOWNLOADS:
-#   hailo_dataflow_compiler-3.34.0-*.whl   (Hailo Developer Zone, login)
+#   hailo_dataflow_compiler-3.34.0-*.whl or -3.33.1-*.whl  (Hailo Developer Zone, login;
+#   choose device Hailo-8/8L - the default Hailo-10 filter only shows DFC 5.x)
 #   the Roboflow rdj2026 v2 dataset, "YOLOv8" format zip (universe.roboflow.com/nikita-kamau/rdj2026)
 # and the re-exported ONNX (end2end, one2one head) at $WORK/ours/rdj_yolo26n.onnx.
 #
@@ -14,8 +15,6 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=${WORK:-$HOME/hailo_dfc}
 DOWNLOADS=${DOWNLOADS:-/mnt/c/Users/Jimmy/OneDrive/Documents/Downloads}
-MZ_TAG=v2.20.0            # Hailo-8/8L line; pins DFC 3.34.0
-DFC_VERSION=3.34.0
 ONNX=$WORK/ours/rdj_yolo26n.onnx
 ALLS=$HERE/rdj_yolo26n_hailo8l_cpu.alls
 export PATH="$HOME/.local/bin:$PATH"
@@ -23,8 +22,15 @@ export PATH="$HOME/.local/bin:$PATH"
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 # --- inputs -----------------------------------------------------------------------
-WHEEL=$(ls "$DOWNLOADS"/hailo_dataflow_compiler-${DFC_VERSION}-*.whl 2>/dev/null | head -1 || true)
-[ -n "$WHEEL" ] || die "no hailo_dataflow_compiler-${DFC_VERSION}-*.whl in $DOWNLOADS"
+# Hailo-8/8L compilers that have a YOLO26n recipe, and their Model Zoo release:
+#   DFC 3.34.0 -> Model Zoo v2.20.0     DFC 3.33.1 -> Model Zoo v2.18
+WHEEL=""; MZ_TAG=""
+for v in 3.34.0 3.33.1; do
+    w=$(ls "$DOWNLOADS"/hailo_dataflow_compiler-$v-*.whl 2>/dev/null | head -1 || true)
+    if [ -n "$w" ]; then WHEEL=$w; [ $v = 3.34.0 ] && MZ_TAG=v2.20.0 || MZ_TAG=v2.18; break; fi
+done
+[ -n "$WHEEL" ] || die "no hailo_dataflow_compiler-3.34.0 or -3.33.1 .whl in $DOWNLOADS ($(ls "$DOWNLOADS" | grep -i dataflow_compiler || echo 'none found'))"
+echo "compiler: $(basename "$WHEEL")  ->  Model Zoo $MZ_TAG"
 [ -f "$ONNX" ] || die "missing $ONNX (re-export the .pt with end2end=True, opset 21)"
 command -v uv >/dev/null || die "uv not installed (curl -LsSf https://astral.sh/uv/install.sh | sh)"
 
@@ -61,8 +67,9 @@ cd "$WORK"
 if ! dfc_env/bin/python -c "import hailo_sdk_client" 2>/dev/null; then
     uv pip install -p dfc_env/bin/python "$WHEEL"
 fi
-[ -d mz_v2 ] || git clone -q --depth 1 --branch $MZ_TAG https://github.com/hailo-ai/hailo_model_zoo.git mz_v2
-dfc_env/bin/python -c "import hailo_model_zoo" 2>/dev/null || uv pip install -p dfc_env/bin/python -e mz_v2
+MZ=mz_$MZ_TAG
+[ -d "$MZ" ] || git clone -q --depth 1 --branch $MZ_TAG https://github.com/hailo-ai/hailo_model_zoo.git "$MZ"
+dfc_env/bin/python -c "import hailo_model_zoo" 2>/dev/null || uv pip install -p dfc_env/bin/python -e "$MZ"
 
 # --- compile ------------------------------------------------------------------------
 mkdir -p "$WORK/out" && cd "$WORK/out"

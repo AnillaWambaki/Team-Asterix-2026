@@ -1,6 +1,6 @@
 normalization1 = normalization([0.0, 0.0, 0.0], [255.0, 255.0, 255.0])
 
-# Hailo Model Zoo v2.20.0 yolo26n.alls, adapted for compiling WITHOUT a GPU:
+# Hailo Model Zoo yolo26n.alls (identical in v2.18 and v2.20.0), adapted for compiling WITHOUT a GPU:
 #   optimization_level 4 -> 1 and AdaRound removed (both need a GPU to finish in a
 #   reasonable time); calibration set 1024 -> 512 images. The 16-bit layers are kept,
 #   since the detection heads lose most accuracy without them.
