@@ -85,6 +85,10 @@ MZ=mz_$MZ_TAG
 
 # --- compile ------------------------------------------------------------------------
 mkdir -p "$WORK/out" && cd "$WORK/out"
+# The recipe asks for up to 512 calibration images; use as many as are available.
+N_CALIB=$(ls "$CALIB" | wc -l); [ "$N_CALIB" -gt 512 ] && N_CALIB=512
+sed "s/calibset_size=[0-9]*/calibset_size=$N_CALIB/" "$ALLS" > "$WORK/out/model.alls"
+ALLS=$WORK/out/model.alls
 echo "compiling (CPU, this takes a while)..."
 "$WORK/dfc_env/bin/hailomz" compile yolo26n \
     --ckpt "$ONNX" \
