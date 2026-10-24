@@ -32,6 +32,8 @@ install(
   PROGRAMS
     scripts/vision_publisher.py
     scripts/color_mask.py
+    hailo/hailo_detector.py
+    hailo/yolo26_decode.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

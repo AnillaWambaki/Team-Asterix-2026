@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# Start the Asterix waste classifier with the browser preview (Raspberry Pi camera).
+# Start the Asterix waste detector with the browser preview (Raspberry Pi camera).
+#
+#   ./start_picam_classifier.sh               Robotics Dojo YOLO26n on the AI HAT+ (default
+#                                             when ~/hailo/models/rdj_yolo26n_hailo8l.hef exists)
+#   ./start_picam_classifier.sh --classifier  the original TFLite classifier on the CPU
+#
 # Uses the first virtualenv that can load the TFLite model: $ASTERIX_VENV if set, then
 # ~/RDJ-2026/asterix-venv, then ~/asterix-venv.
 set -euo pipefail
@@ -39,4 +44,15 @@ fi
 
 echo "using $VENV"
 cd "$MODEL_DIR"
-exec "$VENV/bin/python" classify_picam.py --preview --interval 0.2
+HEF="${ASTERIX_HEF:-$HOME/hailo/models/rdj_yolo26n_hailo8l.hef}"
+if [[ "${1:-}" == "--classifier" ]]; then
+  shift
+  echo "model: TFLite classifier (CPU)"
+  exec "$VENV/bin/python" classify_picam.py --preview --interval 0.2 "$@"
+elif [[ -f "$HEF" ]]; then
+  echo "model: Robotics Dojo YOLO26n on the AI HAT ($HEF)"
+  exec "$VENV/bin/python" classify_picam.py --preview --interval 0.1 --hef "$HEF" "$@"
+else
+  echo "no $HEF - falling back to the TFLite classifier (CPU)"
+  exec "$VENV/bin/python" classify_picam.py --preview --interval 0.2 "$@"
+fi

@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Publishes what the camera sees to the ROS network.
 
-  /vision/waste_type   std_msgs/String  plastic | metal | organic | uncertain
-                       (TFLite classifier from model/asterix, majority-voted)
+  /vision/waste_type   std_msgs/String  plastic | metal | organic | none | uncertain
+                       backend "hailo": Robotics Dojo YOLO26n detector on the AI HAT+
+                       (class of the most confident detection); backend "tflite": the
+                       original classifier from model/asterix. Majority-voted.
+  /vision/detections   std_msgs/String  JSON list, hailo backend only:
+                       [{"class": "metal", "score": 0.91, "box": [x1, y1, x2, y2]}, ...]
   /vision/gate_status  std_msgs/String  open | closed | unknown
                        (HSV colour mask of the gate's stop sign - tune the range)
 
@@ -12,6 +16,7 @@ Without a camera or model, test the rest of the stack with:
   ros2 topic pub -r 2 /vision/waste_type std_msgs/String "{data: metal}"
 """
 
+import json
 import os
 import sys
 import time
@@ -25,6 +30,7 @@ from std_msgs.msg import String
 
 HERE = Path(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, str(HERE))
+sys.path.insert(1, str(HERE.parent / 'hailo'))            # source tree; installed: same dir
 import color_mask  # noqa: E402
 
 
@@ -43,6 +49,10 @@ class VisionPublisher(Node):
         self.declare_parameter('threshold', 0.60)
         self.declare_parameter('vote_window', 5)
         self.declare_parameter('classify', True)
+        # 'auto' = AI HAT detector if hef_path exists, else the TFLite classifier
+        self.declare_parameter('backend', 'auto')
+        self.declare_parameter('hef_path', os.path.expanduser('~/hailo/models/rdj_yolo26n_hailo8l.hef'))
+        self.declare_parameter('detect_conf', 0.25)
         self.declare_parameter('gate_enabled', True)
         # red stop sign: hue wraps (low > high). UNCALIBRATED - tune on the real gate.
         self.declare_parameter('gate_hsv_low', [170, 120, 70])
@@ -50,10 +60,12 @@ class VisionPublisher(Node):
         self.declare_parameter('gate_closed_fraction', 0.02)
 
         self.waste_pub = self.create_publisher(String, '/vision/waste_type', 10)
+        self.det_pub = self.create_publisher(String, '/vision/detections', 10)
         self.gate_pub = self.create_publisher(String, '/vision/gate_status', 10)
         self.votes = deque(maxlen=self.get_parameter('vote_window').value)
 
         self.interpreter = None
+        self.detector = None
         self.camera_mod = None
         self.cam = None
         model_dir = find_model_dir()
@@ -65,7 +77,20 @@ class VisionPublisher(Node):
             self.camera_mod = cp
             self.labels = [l.strip() for l in (model_dir / 'labels.txt').read_text().splitlines()
                            if l.strip()]
-            if self.get_parameter('classify').value:
+            self.detector = None
+            backend_choice = self.get_parameter('backend').value
+            hef = os.path.expanduser(self.get_parameter('hef_path').value)
+            if self.get_parameter('classify').value and backend_choice in ('auto', 'hailo') and os.path.exists(hef):
+                try:
+                    from hailo_detector import HailoYolo26Detector
+                    self.detector = HailoYolo26Detector(hef)
+                    self.get_logger().info('Robotics Dojo YOLO26n on the AI HAT: %s' % hef)
+                except Exception as e:
+                    self.get_logger().error('AI HAT detector failed (%s)%s' % (
+                        e, '; falling back to the TFLite classifier' if backend_choice == 'auto' else ''))
+            elif backend_choice == 'hailo':
+                self.get_logger().error('backend=hailo but %s does not exist' % hef)
+            if self.detector is None and self.get_parameter('classify').value and backend_choice != 'hailo':
                 self.interpreter, backend = cp.load_interpreter(model_dir / 'model.tflite')
                 self.interpreter.allocate_tensors()
                 self.inp = self.interpreter.get_input_details()
@@ -94,7 +119,16 @@ class VisionPublisher(Node):
         if rgb is None:
             self.get_logger().warn('no camera frame')
             return
-        if self.interpreter is not None:
+        if self.detector is not None:
+            dets = self.detector.detect(rgb, conf=self.get_parameter('detect_conf').value)
+            names = self.detector.names
+            self.det_pub.publish(String(data=json.dumps([
+                {'class': names[int(d[5])], 'score': round(float(d[4]), 3),
+                 'box': [round(float(v), 1) for v in d[:4]]} for d in dets])))
+            self.votes.append(names[int(dets[0][5])] if len(dets) else 'none')
+            label, n = Counter(self.votes).most_common(1)[0]
+            self.waste_pub.publish(String(data=label if n > len(self.votes) // 2 else 'uncertain'))
+        elif self.interpreter is not None:
             self.votes.append(self.classify(rgb))
             label, n = Counter(self.votes).most_common(1)[0]
             # publish a label only once most of the window agrees
