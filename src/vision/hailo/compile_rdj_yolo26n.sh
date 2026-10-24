@@ -35,7 +35,7 @@ echo "compiler: $(basename "$WHEEL")  ->  Model Zoo $MZ_TAG"
 # extracting the ~500 MB wheel; copy it onto the Linux filesystem first.
 mkdir -p "$WORK/wheels"
 LOCAL_WHEEL="$WORK/wheels/$(basename "$WHEEL")"
-if [ "$(stat -c %s "$LOCAL_WHEEL" 2>/dev/null)" != "$(stat -c %s "$WHEEL")" ]; then
+if [ "$(stat -Lc %s "$LOCAL_WHEEL" 2>/dev/null)" != "$(stat -Lc %s "$WHEEL")" ] && [ "$(readlink -f "$WHEEL")" != "$(readlink -f "$LOCAL_WHEEL")" ]; then
     cp "$WHEEL" "$LOCAL_WHEEL"
 fi
 WHEEL=$LOCAL_WHEEL
@@ -59,12 +59,13 @@ CALIB=$WORK/calib
 if [ ! -d "$CALIB" ] || [ "$(ls "$CALIB" | wc -l)" -lt 64 ]; then
     DATAZIP=""
     for z in "$DOWNLOADS"/*.zip; do
-        if unzip -l "$z" 2>/dev/null | grep -qE "train/images/.*\.(jpg|jpeg|png)"; then DATAZIP=$z; break; fi
+        # not "grep -q": it exits early, unzip dies of SIGPIPE and pipefail hides the match
+        if [ "$(unzip -Z1 "$z" 2>/dev/null | grep -cE "train/images/.*\.(jpg|jpeg|png)$")" -gt 0 ]; then DATAZIP=$z; break; fi
     done
     [ -n "$DATAZIP" ] || die "no Roboflow YOLOv8 dataset zip (with train/images/) found in $DOWNLOADS"
     echo "dataset: $DATAZIP"
     rm -rf "$WORK/dataset" "$CALIB" && mkdir -p "$WORK/dataset" "$CALIB"
-    unzip -q "$DATAZIP" -d "$WORK/dataset"
+    unzip -q -o "$DATAZIP" -d "$WORK/dataset"   # -o: Roboflow zips repeat data.yaml
     find "$WORK/dataset" -path "*train/images/*" -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" \) \
         | shuf --random-source=<(yes) | head -512 | while read -r f; do cp "$f" "$CALIB/"; done
 fi
