@@ -316,6 +316,10 @@ local_costmap:
           data_type: "LaserScan"
           marking: True
           clearing: True
+          # no-return (+inf) beams clear out to raytrace_max_range: open sides
+          # (doorways, the arena edge) otherwise never clear a mark left by
+          # someone walking past, and RPP stops with "collision ahead"
+          inf_is_valid: True
           max_obstacle_height: 2.0
           obstacle_min_range: 0.12
           obstacle_max_range: 2.5
@@ -370,6 +374,10 @@ global_costmap:
           data_type: "LaserScan"
           marking: True
           clearing: True
+          # no-return (+inf) beams clear out to raytrace_max_range: open sides
+          # (doorways, the arena edge) otherwise never clear a mark left by
+          # someone walking past, and RPP stops with "collision ahead"
+          inf_is_valid: True
           max_obstacle_height: 2.0
           obstacle_min_range: 0.12
           obstacle_max_range: 2.5

@@ -1,0 +1,25 @@
+# Short test: 2 checkpoints on cheat_map (same poses as mission_test.yaml).
+#   1. classify at the "screen" (-0.12, -2.63): 3 matching camera labels
+#   2. offload at the section for that waste: colour check (warns - no real bins),
+#      turn 180, hopper servo open 90 -> wait 2 s -> closed 162, controlled stop
+# Loading, obstacle zone, gate and finish are skipped (stages).
+#   ~/RDJ-2026/src/mission/test/run_live_test.sh --map cheat_map --wait --params mission_test_short.yaml
+mission_tree:
+  ros__parameters:
+    stages: ['classify', 'offload']
+    wait_for_start: true
+    runs: 1
+
+    classify_pose: [-0.12, -2.63, 0.81]   # the "screen"
+    classify_stable_count: 3
+
+    offload:
+      plastic: [-0.52, -3.58, -1.97]     # BLUE  (headings: arriving from the classify point)
+      organic: [-1.52, -3.58, -2.54]     # GREEN
+      metal:   [-1.02, -4.13, -2.11]     # RED
+    offload_turn: 3.14159
+    hopper_open_angle: 90.0
+    hopper_closed_angle: 162.0
+    hopper_open_time: 2.0
+
+    finish: [0.0]
