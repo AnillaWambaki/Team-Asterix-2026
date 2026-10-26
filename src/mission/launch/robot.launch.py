@@ -45,7 +45,9 @@ def robot(context):
 
     nav_args = {'map': LaunchConfiguration('map')}
     if slam:
-        nav_args.update({'localization': 'false', 'scan_filter': 'true', 'bt_xml': STANDARD_BT})
+        # asterix_bringup starts scan_level_filter itself with slam:=true (SLAM reads
+        # the filtered scan), so Nav2's launch must not start a second one
+        nav_args.update({'localization': 'false', 'scan_filter': 'false', 'bt_xml': STANDARD_BT})
 
     # nav_bt: fast | gate | /full/path.xml  (empty = nav2_bringup's own default)
     nav_bt = LaunchConfiguration('nav_bt').perform(context)

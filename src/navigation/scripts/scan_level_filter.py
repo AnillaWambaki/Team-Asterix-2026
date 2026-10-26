@@ -22,7 +22,9 @@ It also blanks returns from the robot itself: on the real robot the lidar
 sees parts of the chassis ~0.2 m behind it in every scan. The costmaps read
 this topic, and those hits sat inside the footprint, so the robot was always
 "in collision" - the planner failed from every start pose and Spin aborted.
-Any beam ending inside the footprint (+ self_margin) is set to +inf.
+Any beam ending inside the footprint (+ self_margin) is set to NaN (not +inf:
+the costmaps treat +inf as "clear to max range", but nothing is seen past
+the robot's own body).
 """
 
 import math
@@ -99,7 +101,7 @@ class ScanLevelFilter(Node):
             x = self.laser_x + r * math.cos(a)
             y = r * math.sin(a)
             if x0 <= x <= x1 and y0 <= y <= y1:
-                ranges[i] = math.inf
+                ranges[i] = math.nan
                 self.self_masked += 1
         return ranges
 

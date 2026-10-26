@@ -17,7 +17,11 @@ slam_toolbox:
     odom_frame: odom
     map_frame: map
     base_frame: base_footprint
-    scan_topic: /asterixbot/scan
+    # tilt- and self-hit-filtered scan (navigation/scripts/scan_level_filter.py,
+    # started by asterix_bringup with slam:=true). The raw /asterixbot/scan has the
+    # robot's own chassis in it ~0.2 m behind the lidar, which SLAM mapped as walls
+    # around wherever the robot stood (slam_toolbox 2.8 has no min_laser_range).
+    scan_topic: /asterixbot/scan_level
 
     # General
     mode: mapping
@@ -34,11 +38,6 @@ slam_toolbox:
     # the FLOOR ~2 m away (0.25 / tan 7deg). Those floor hits look like walls
     # and tore the map in sim. Walls are never far away on this field.
     max_laser_range: 1.8
-    # Ignore returns off the robot itself: the lidar sees the chassis ~0.2 m
-    # behind it, and SLAM mapped that as obstacles around wherever the robot
-    # stood - the costmaps then put the robot inside "walls" (collision ahead,
-    # spin/backup aborted). Farthest footprint corner from the lidar is 0.24 m.
-    min_laser_range: 0.28
     minimum_time_interval: 0.5
     transform_timeout: 0.2
     tf_buffer_duration: 30.0

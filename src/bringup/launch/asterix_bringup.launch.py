@@ -154,6 +154,22 @@ def generate_launch_description():
         condition=IfCondition(slam_arg),
     )
 
+    # scan_level_filter for slam_toolbox (slam:=true). The lidar sees the chassis
+    # ~0.2 m behind it in every scan; slam_toolbox 2.8 has no min_laser_range, so
+    # on the raw scan it mapped the robot's own outline wherever it stood and the
+    # costmaps then put the robot "inside walls". The filter blanks returns inside
+    # the footprint (and trims floor hits on ramps); slam_toolbox.yaml reads its
+    # output, /asterixbot/scan_level. Without SLAM, AMCL's launch starts it.
+    scan_filter = Node(
+        package="navigation",
+        executable="scan_level_filter.py",
+        name="scan_level_filter",
+        namespace="asterixbot",
+        output="screen",
+        parameters=[{"use_sim_time": False}],
+        condition=IfCondition(slam_arg),
+    )
+
     # -----------------------------
     # Event-based sequencing
     # -----------------------------
@@ -205,6 +221,7 @@ def generate_launch_description():
             joint_broad_spawner,
             imu_broad_spawner,
             ekf,
+            scan_filter,
             start_lidar_after_controller_manager,
         ]
     )
