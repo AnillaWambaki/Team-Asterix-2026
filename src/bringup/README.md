@@ -65,16 +65,37 @@ Keys: `i` forward, `,` reverse, `j`/`l` turn, `k`/space = stop. The controller h
 
 The map is written from the node's own `/map` subscription, so nothing depends on `map_saver_cli` or slam_toolbox's working directory. Rebuild (`colcon build`) before launching so `nav2_bringup.launch.py` picks the new map up from the install space.
 
+### Starting the real robot cleanly (`tools/start_robot.sh`)
+
+Start the real robot with this script rather than `ros2 launch` directly. A stopped launch often leaves its slow-to-exit nodes behind (lidar driver, EKF, `robot_state_publisher`); the next launch then has **two lidar drivers on one port** (`SL_RESULT_OPERATION_TIMEOUT`, scan drops to ~0.4 Hz), **doubled odometry** (~56 Hz instead of 30) and conflicting TF, and SLAM smears the map. The script:
+
+* refuses to start if a bringup launch is still running, or the `asterix-robot` boot service is active;
+* stops every leftover robot node (teleop, RViz on other machines and the ros2 daemon are left alone);
+* checks the ESP32 and lidar serial ports are free;
+* launches `asterix_bringup.launch.py` with your arguments, output also saved to `~/launch.log`.
+
+```bash
+bash ~/RDJ-2026/src/bringup/tools/start_robot.sh slam:=true   # mapping
+bash ~/RDJ-2026/src/bringup/tools/start_robot.sh              # localization / Nav2 base
+bash ~/RDJ-2026/src/bringup/tools/start_robot.sh --stop       # only clean up
+```
+
+Healthy after ~30 s: `ros2 topic hz` gives **~30 Hz** on `/asterixbot/imu` and `/asterixbot/odom`, **~7-10 Hz** on `/asterixbot/scan`. If not, `bash start_robot.sh --stop` and start again.
+
 ### On the real robot (you drive)
 
 ```bash
 # terminal 1 (Pi): robot + lidar + slam_toolbox
-ros2 launch bringup zingira_bringup.launch.py slam:=true
+bash ~/RDJ-2026/src/bringup/tools/start_robot.sh slam:=true
 # terminal 2: timer + auto-save (start it on the "go" signal)
 ros2 run navigation mapping_run.py
-# terminal 3: drive
-ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true -r /cmd_vel:=/asterixbot/cmd_vel
+# terminal 3: drive (arrow keys)
+python3 ~/RDJ-2026/firmware/tools/ros_arrow_teleop.py --level 2
 ```
+
+For a quick test map without the 3-minute timer, save whenever the map looks complete:
+`cd ~/RDJ-2026/src/navigation/maps && ros2 run nav2_map_server map_saver_cli -f test_map --ros-args -p save_map_timeout:=10.0 -p map_subscribe_transient_local:=true`
+(the default 2 s timeout often fails on the Pi with "Failed to spin map subscription"). SLAM keeps the map only in memory - save every minute or so while driving; each save overwrites the last.
 
 Driving tips for a clean map:
 
@@ -137,7 +158,7 @@ Topics: `diff_cont` → `/asterixbot/wheel_odom` (no TF), IMU → `/asterixbot/i
 ros2 launch bringup launch_sim.launch.py gui:=false localization:=true     spawn_x:=0.3 spawn_y:=0.3 spawn_yaw:=0.0 map:=<path>/gamefield_sim.yaml
 
 # real robot: robot + lidar + EKF, then map_server + AMCL (+ filter)
-ros2 launch bringup zingira_bringup.launch.py
+bash ~/RDJ-2026/src/bringup/tools/start_robot.sh
 ros2 launch navigation amcl.launch.py map:=$HOME/RDJ-2026/src/navigation/maps/gamefield.yaml
 # (or nav2_bringup.launch.py, which runs the same localization plus Nav2)
 ```
@@ -199,7 +220,7 @@ ros2 launch navigation nav2_bringup.launch.py use_sim_time:=true localization:=f
 python3 src/bringup/tools/gate.py close      # or open, while it runs
 
 # real robot
-ros2 launch bringup zingira_bringup.launch.py
+bash ~/RDJ-2026/src/bringup/tools/start_robot.sh
 ros2 launch navigation nav2_bringup.launch.py map:=<path>/gamefield.yaml
 ```
 

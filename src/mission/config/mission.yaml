@@ -1,0 +1,68 @@
+# Asterix mission tree parameters (scripts/mission_tree.py).
+#
+# Poses are [x, y, yaw] in the MAP frame (metres, radians) - write every
+# number as a float (0.0, not 0), ROS rejects int/float mixes.
+# ALL POSES BELOW ARE PLACEHOLDERS: measure them on the real gamefield map
+# (RViz: 2D Goal Pose / Publish Point, Fixed Frame "map").
+mission_tree:
+  ros__parameters:
+    tick_hz: 10.0
+    runs: 1
+    # true: hold still until `ros2 topic pub --once /mission/start std_msgs/msg/Empty`
+    # (robot.launch.py / the boot service always sets it true)
+    wait_for_start: false
+
+    # i. classify: identical /vision/waste_type labels in a row (vision publishes at 2 Hz)
+    classify_stable_count: 3
+    classify_timeout: 20.0          # s, 0 = wait forever
+    classify_fallback: "plastic"
+
+    # ii + iii. loading station: one zone per waste type - pose in front of each zone, facing in
+    loading:
+      plastic: [0.0, 0.0, 0.0]
+      metal:   [0.0, 0.0, 0.0]
+      organic: [0.0, 0.0, 0.0]
+    dock_distance: 0.25            # m driven in under the station, then backed out
+    dock_speed: 0.06
+    load_wait: 5.0                 # s parked under the station
+    undock: true
+
+    # iv. dynamic obstacle zone
+    obstacle_zone_exit: [0.0, 0.0, 0.0]
+    esp32_stop_cm: 15.0            # ESP32 refuses forward drive inside this (off while docking)
+    ultrasonic_stop_distance: 0.15 # m - closer than this cancels the drive
+    obstacle_retries: 5
+    obstacle_pause: 2.0            # s waited before trying again
+
+    # v. closed gate: wait, else go back and take the ramp
+    gate_approach: [0.0, 0.0, 0.0] # ~0.4 m before the gate, facing it
+    gate_through:  [0.0, 0.0, 0.0] # just past the gate
+    gate_wait: 3.5                 # rule: the gate opens within 3 s
+    gate_source: lidar             # lidar | vision | either
+    gate_open_range: 0.8           # m clear straight ahead counts as open
+    ramp_route: [0.0, 0.0, 0.0]    # waypoints, flat: [x1, y1, yaw1, x2, y2, yaw2, ...]
+
+    # vi. offloading (evaluation guide): BLUE = plastic, GREEN = organic, RED = metal
+    offload:
+      plastic: [0.0, 0.0, 0.0]     # BLUE  - in front of the section, facing it
+      organic: [0.0, 0.0, 0.0]     # GREEN
+      metal:   [0.0, 0.0, 0.0]     # RED
+    # colour the camera must see on arrival (/vision/bin_colour; calibrate the
+    # HSV ranges in vision/config/vision.yaml)
+    bin_colour:
+      plastic: blue
+      organic: green
+      metal: red
+    colour_check_timeout: 3.0      # s looking for the right colour
+    colour_check_stable: 2         # matching readings in a row
+    colour_check_required: false   # true: wrong/unseen colour -> no drop, run fails
+    offload_turn: 3.14159          # rad - turn 180 deg in the section before dropping
+    hopper_open_angle: 90.0        # deg - door opens clockwise from closed (162) to 90
+    hopper_closed_angle: 162.0     # deg - closed, also the firmware's power-up position
+    hopper_open_time: 2.0          # s
+
+    # vii. finish zone (guide: navigate to finish 2 pts + controlled stop 2 pts)
+    finish: [0.0, 0.0, 0.0]        # PLACEHOLDER - [0.0] alone = no finish leg, just stop
+    stop_hold: 1.0                 # s the robot must stay still to count as stopped
+
+    home: [0.0, 0.0, 0.0]          # start of the next run (runs > 1)

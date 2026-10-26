@@ -25,11 +25,39 @@ package at all.
   `robot_2_ws/firmware/Robot2Firmware_v2/serial_protocol.cpp` for the
   full command set (`e`, `m`, `o`, `p`, `r`, `s`).
 
+## Peripherals (hopper servo, ultrasonic)
+
+The plugin owns the only serial link to the ESP32, so it also carries the
+peripheral commands. It creates these topics on its hardware component node
+(set up in `on_configure`):
+
+| Topic | Type | Direction | Serial command |
+|---|---|---|---|
+| `/asterixbot/hopper_angle` | `std_msgs/Float32` (deg) | in | `v <hopper> <pan>`, sent on the next `write()` |
+| `/asterixbot/ultrasonic_pan` | `std_msgs/Float32` (deg, 90 = ahead) | in | same `v` command |
+| `/asterixbot/ultrasonic_stop_cm` | `std_msgs/Float32` (cm, 0 = off) | in | `a <cm>` - ESP32 auto-stop distance; the reply is read and discarded |
+| `/asterixbot/ultrasonic` | `sensor_msgs/Range` (m, `+inf` = nothing in range) | out | `u`, every `ultrasonic_every_n_cycles` `read()` cycles |
+
+Hopper door: 162° = closed, opens clockwise to 90°. The ESP32 drives the
+servos and does the auto-stop itself (see `firmware/Robotics_Dojo_Rover_2026/README.md`);
+the Pi only sends targets. Callbacks only store the value; all serial traffic
+stays in the `read()`/`write()` thread.
+
+Hardware parameters: `ultrasonic_every_n_cycles` (default 6 = 5 Hz at the
+30 Hz controller rate, 0 = don't poll), `ultrasonic_frame` (default
+`ultrasonic_link`).
+
+```bash
+ros2 topic pub --once /asterixbot/hopper_angle std_msgs/Float32 "{data: 90.0}"    # open
+ros2 topic pub --once /asterixbot/hopper_angle std_msgs/Float32 "{data: 162.0}"   # close
+ros2 topic echo /asterixbot/ultrasonic --field range
+```
+
 ## Topics
 
-This plugin does not publish or subscribe to any topics directly —
-it is a `ros2_control` hardware component, not a node. The topics
-that exist when it's active come from the controllers loaded on top
+Apart from the peripherals above, this plugin does not publish or subscribe
+to any topics directly - it is a `ros2_control` hardware component, not a
+node. The other topics that exist when it's active come from the controllers loaded on top
 of it (see `robot_2_bringup/launch/launch_robot.launch.py` and
 `robot_2_bringup/config/my_controllers_real.yaml`):
 
@@ -53,7 +81,7 @@ differs from the default.
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `device` | `/dev/ttyACM0` | Serial device path. This repo's xacro sets it to `/dev/ttyUSB_ARDUINO`, a udev-rule symlink matching the Arduino's USB vendor/product ID, so it's stable across reboots regardless of which `/dev/ttyACM*` the kernel assigns. |
+| `device` | `/dev/ttyACM0` | Serial device path. This repo's xacro sets it to `/dev/ttyUSB_ESP32`, a udev-rule symlink to the ESP32-S3 (`firmware/udev/99-asterixbot-esp32.rules`), so it's stable across reboots regardless of which `/dev/ttyACM*` the kernel assigns. |
 | `baud_rate` | `57600` | Must match `SERIAL_BAUD` in the Arduino firmware's `config.h`. |
 | `timeout_ms` | `200` | Max wait for the Arduino's encoder response before `read()` reports a failure. |
 | `encoder_ticks_per_rev` | `1980.0` | Must match `ENCODER_TICKS_PER_REV` in firmware `config.h`. |

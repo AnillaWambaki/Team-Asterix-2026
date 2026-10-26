@@ -52,7 +52,7 @@
         <visual>
             <origin xyz="${CHASSIS_MESH_XYZ}" rpy="${CHASSIS_MESH_RPY}"/>
             <geometry>
-                <mesh filename="file://$(find description)/meshes/base_chassis.stl" scale="1 1 1"/>
+                <mesh filename="package://description/meshes/base_chassis.stl" scale="1 1 1"/>
             </geometry>
             <material name="blue"/>
         </visual>
@@ -84,7 +84,7 @@
         <link name="${prefix}_wheel">
             <visual>
                 <geometry>
-                    <mesh filename="file://$(find description)/meshes/spike_wheel.stl" scale="1 1 1"/>
+                    <mesh filename="package://description/meshes/spike_wheel.stl" scale="1 1 1"/>
                 </geometry>
                 <material name="green"/>
             </visual>
@@ -118,7 +118,7 @@
     <link name="offloader_gate">
         <visual>
             <geometry>
-                <mesh filename="file://$(find description)/meshes/offloader_gate.stl" scale="1 1 1"/>
+                <mesh filename="package://description/meshes/offloader_gate.stl" scale="1 1 1"/>
             </geometry>
             <material name="red"/>
         </visual>

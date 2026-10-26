@@ -55,3 +55,13 @@ qtcreator-*
 
 # Catkin custom files
 CATKIN_IGNORE
+
+# Robot runtime clutter (2026-10-26)
+/map_*.pgm
+/map_*.yaml
+/.data
+/.posegraph
+asterix-venv/
+hailort*.log
+src/rplidar_ros/
+src/navigation/maps/test_*

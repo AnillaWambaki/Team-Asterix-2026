@@ -59,7 +59,7 @@
 
       <hardware>
         <plugin>robot_2_hardware/Robot2System</plugin>
-        <param name="device">/dev/ttyUSB_ARDUINO</param>
+        <param name="device">/dev/ttyUSB_ESP32</param>
         <param name="baud_rate">115200</param>
         <param name="timeout_ms">100</param>
         <!-- TODO: set to asterixbot's motors/encoders (copied from robot_2) -->

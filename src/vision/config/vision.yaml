@@ -1,0 +1,27 @@
+vision_publisher:
+  ros__parameters:
+    interval: 0.5            # s between camera frames / predictions
+    threshold: 0.60          # below this a frame counts as "uncertain"
+    vote_window: 5           # label is published once most of the last 5 agree
+    classify: true
+    # auto = Robotics Dojo YOLO26n on the AI HAT+ when hef_path exists, else the TFLite classifier
+    backend: auto
+    hef_path: /home/asterix/hailo/models/rdj_yolo26n_hailo8l.hef
+    detect_conf: 0.25
+    gate_enabled: true
+    # Gate stop sign colour (OpenCV HSV: H 0-179). Red wraps, so low H > high H.
+    # UNCALIBRATED: check with the real camera and gate, then adjust.
+    gate_hsv_low: [170, 120, 70]
+    gate_hsv_high: [10, 255, 255]
+    gate_closed_fraction: 0.02   # share of the frame that must be the sign colour
+    # Deposit bins (guide: Blue = plastic, Green = organic, Red = metal) ->
+    # /vision/bin_colour. OpenCV HSV, H 0-179; red wraps (low H > high H).
+    # UNCALIBRATED: point the camera at each real bin and adjust.
+    bin_colour_enabled: true
+    bin_blue_hsv_low: [100, 120, 50]
+    bin_blue_hsv_high: [130, 255, 255]
+    bin_green_hsv_low: [40, 80, 50]
+    bin_green_hsv_high: [85, 255, 255]
+    bin_red_hsv_low: [170, 120, 70]
+    bin_red_hsv_high: [10, 255, 255]
+    bin_min_fraction: 0.15     # share of the lower half of the frame

@@ -42,8 +42,6 @@ class PreviewState:
 
 
 def start_preview(port):
-    import cv2
-
     state = PreviewState()
 
     class PreviewHandler(BaseHTTPRequestHandler):
@@ -109,8 +107,20 @@ def start_preview(port):
     return server, state
 
 
-def publish_preview(state, rgb, status):
-    import cv2
+def encode_preview_jpeg(rgb, status):
+    """Status text over the frame, as JPEG bytes. OpenCV if installed, else Pillow."""
+    try:
+        import cv2
+    except ImportError:
+        import io
+        from PIL import Image, ImageDraw
+        image = Image.fromarray(rgb)
+        draw = ImageDraw.Draw(image)
+        draw.text((13, 13), status, fill=(0, 0, 0))
+        draw.text((12, 12), status, fill=(0, 255, 0))
+        buffer = io.BytesIO()
+        image.save(buffer, format="JPEG", quality=80)
+        return buffer.getvalue()
 
     frame = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
     cv2.putText(
@@ -130,8 +140,13 @@ def publish_preview(state, rgb, status):
     )
     if not ok:
         raise RuntimeError("Could not encode camera frame for browser preview.")
+    return encoded.tobytes()
+
+
+def publish_preview(state, rgb, status):
+    jpeg = encode_preview_jpeg(rgb, status)
     with state.condition:
-        state.jpeg = encoded.tobytes()
+        state.jpeg = jpeg
         state.sequence += 1
         state.condition.notify_all()
 
@@ -277,14 +292,28 @@ def main():
     ap.add_argument("--preview-port", type=int, default=8765,
                     help="localhost port for the browser preview (default: 8765)")
     ap.add_argument("--once", action="store_true", help="one prediction, then exit")
+    ap.add_argument("--hef", metavar="PATH",
+                    help="run the Robotics Dojo YOLO26n detector on the AI HAT+ (Hailo-8L) "
+                         "instead of the TFLite classifier")
+    ap.add_argument("--conf", type=float, default=0.25,
+                    help="detector: minimum detection score (default 0.25)")
     args = ap.parse_args()
 
-    labels = [l.strip() for l in LABELS_PATH.read_text().splitlines() if l.strip()]
-    interpreter, backend = load_interpreter(MODEL_PATH)
-    interpreter.allocate_tensors()
-    inp = interpreter.get_input_details()
-    out = interpreter.get_output_details()
-    print("[model] %s via %s, classes: %s" % (MODEL_PATH.name, backend, ", ".join(labels)))
+    detector = None
+    if args.hef:
+        import sys
+        sys.path.insert(0, str(HERE.parent.parent / "hailo"))
+        from hailo_detector import HailoYolo26Detector
+        detector = HailoYolo26Detector(args.hef)
+        print("[model] %s on the AI HAT (Hailo-8L), classes: %s"
+              % (Path(args.hef).name, ", ".join(detector.names)))
+    else:
+        labels = [l.strip() for l in LABELS_PATH.read_text().splitlines() if l.strip()]
+        interpreter, backend = load_interpreter(MODEL_PATH)
+        interpreter.allocate_tensors()
+        inp = interpreter.get_input_details()
+        out = interpreter.get_output_details()
+        print("[model] %s via %s, classes: %s" % (MODEL_PATH.name, backend, ", ".join(labels)))
 
     shots = HERE / "shots"
     if args.save_every:
@@ -295,6 +324,7 @@ def main():
     preview_state = None
     last_pred, last_save = 0.0, 0.0
     preview_status = "Waiting for prediction"
+    dets = []
     try:
         if args.preview:
             preview_server, preview_state = start_preview(args.preview_port)
@@ -305,7 +335,18 @@ def main():
                 break
             now = time.time()
 
-            if args.once or now - last_pred >= args.interval:
+            if detector is not None and (args.once or now - last_pred >= args.interval):
+                last_pred = now
+                t0 = time.perf_counter()
+                dets = detector.detect(rgb, conf=args.conf)
+                ms = (time.perf_counter() - t0) * 1000
+                verdict = detector.names[int(dets[0][5])] if len(dets) else "none"
+                found = ", ".join("%s %.0f%%" % (detector.names[int(d[5])], d[4] * 100) for d in dets[:5])
+                print("%-9s  %5.1f ms   [%s]" % (verdict, ms, found or "no waste detected"), flush=True)
+                preview_status = "%s | %s" % (verdict, found or "no waste detected")
+                if args.once:
+                    break
+            elif detector is None and (args.once or now - last_pred >= args.interval):
                 last_pred = now
                 t0 = time.perf_counter()
                 interpreter.set_tensor(inp[0]["index"], preprocess(rgb))
@@ -328,7 +369,17 @@ def main():
                 Image.fromarray(rgb).save(shots / ("%d.jpg" % int(now * 1000)))
 
             if args.preview:
-                publish_preview(preview_state, rgb, preview_status)
+                frame = rgb
+                if len(dets):
+                    from PIL import Image, ImageDraw
+                    image = Image.fromarray(rgb)
+                    draw = ImageDraw.Draw(image)
+                    for x1, y1, x2, y2, score, cls in dets:
+                        draw.rectangle([x1, y1, x2, y2], outline=(0, 255, 0), width=3)
+                        draw.text((x1 + 4, max(0, y1 - 14)), "%s %.0f%%" % (detector.names[int(cls)], score * 100),
+                                  fill=(0, 255, 0))
+                    frame = np.asarray(image)
+                publish_preview(preview_state, frame, preview_status)
             elif not args.save_every:
                 time.sleep(0.01)
     except KeyboardInterrupt:
@@ -349,6 +400,8 @@ def main():
             temp_dir.cleanup()
         else:
             handle.release()
+        if detector is not None:
+            detector.close()
         if preview_server is not None:
             preview_server.shutdown()
             preview_server.server_close()

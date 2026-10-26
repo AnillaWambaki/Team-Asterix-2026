@@ -38,13 +38,26 @@ def generate_launch_description():
             "localization", default_value="true",
             description="Start map_server + AMCL here. Set false when "
                         "launch_sim.launch.py localization:=true already runs them."),
+        # The gate-aware tree deliberately never replans while a path looks
+        # blocked (it backs up and waits for the gate). In an ordinary room the
+        # costmap shifts a cell or two all the time, so that means backing up
+        # on every goal; Nav2's own tree (1 Hz replanning) suits a room:
+        #   bt_xml:=/opt/ros/jazzy/share/nav2_bt_navigator/behavior_trees/navigate_to_pose_w_replanning_and_recovery.xml
+        DeclareLaunchArgument(
+            "bt_xml", default_value=bt_xml,
+            description="NavigateToPose behavior tree (absolute path)"),
+        DeclareLaunchArgument(
+            "scan_filter", default_value="false",
+            description="Start scan_level_filter here. Needed with localization:=false "
+                        "on the real robot (slam_toolbox map); the sim's own "
+                        "localization already runs it."),
     ]
 
-    # The gate-aware NavigateToPose tree needs an absolute path, so inject it
-    # into the params rather than hard-coding one in nav2_params.yaml.
+    # The tree needs an absolute path, so inject it into the params rather
+    # than hard-coding one in nav2_params.yaml.
     nav2_params = RewrittenYaml(
         source_file=nav2_params_file,
-        param_rewrites={"default_nav_to_pose_bt_xml": bt_xml},
+        param_rewrites={"default_nav_to_pose_bt_xml": LaunchConfiguration("bt_xml")},
         convert_types=True,
     )
 
@@ -116,10 +129,27 @@ def generate_launch_description():
         ],
     )
 
+    # -----------------------------
+    # scan_level_filter on its own: the costmaps and collision_monitor read
+    # /asterixbot/scan_level, which amcl.launch.py normally starts. Without
+    # AMCL (e.g. driving on slam_toolbox's live map) nothing publishes it and
+    # collision_monitor blocks every command ("invalid source").
+    # -----------------------------
+    scan_filter = Node(
+        package="navigation",
+        executable="scan_level_filter.py",
+        name="scan_level_filter",
+        namespace="asterixbot",
+        output="screen",
+        parameters=[{"use_sim_time": use_sim_time}],
+        condition=IfCondition(LaunchConfiguration("scan_filter")),
+    )
+
     return LaunchDescription(
         [
             *declare_args,
             localization,
+            scan_filter,
             navigation,
             twist_mux,
             twist_stamper,
@@ -128,7 +158,7 @@ def generate_launch_description():
 
     # -------LAUNCH COMMAND--------
     # First, in another terminal, bring up the robot itself:
-    #   ros2 launch bringup zingira_bringup.launch.py
+    #   ros2 launch bringup asterix_bringup.launch.py
     # Then, once that's stable, bring up localization/navigation/twist_mux:
     #   ros2 launch navigation nav2_bringup.launch.py
     # Simulation (launch_sim.launch.py ... localization:=true already runs AMCL):

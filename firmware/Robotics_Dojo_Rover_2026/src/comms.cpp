@@ -10,12 +10,14 @@ struct LineReader {
     bool overflow;
 };
 
-static LineReader readers[2] = {{&Serial1, {0}, 0, false}, {&Serial, {0}, 0, false}};
+static LineReader readers[3] = {{&Serial1, {0}, 0, false}, {&Serial, {0}, 0, false}, {&Serial0, {0}, 0, false}};
 
 void initComms() {
     // 115200 8N1 - must match baud_rate in the Pi's ros2_control.xacro.
     Serial1.begin(115200, SERIAL_8N1, PI_RX, PI_TX);
     Serial.begin(115200);
+    // UART0 = the CH343 USB-serial bridge (the port labelled COM/UART on the board).
+    Serial0.begin(115200);
     // Never stall the control loop if the USB cable is unplugged.
     Serial.setTxTimeoutMs(0);
 }

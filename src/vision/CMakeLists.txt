@@ -23,4 +23,18 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
 endif()
 
+install(
+  DIRECTORY config launch model
+  DESTINATION share/${PROJECT_NAME}
+)
+
+install(
+  PROGRAMS
+    scripts/vision_publisher.py
+    scripts/color_mask.py
+    hailo/hailo_detector.py
+    hailo/yolo26_decode.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 ament_package()

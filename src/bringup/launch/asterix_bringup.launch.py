@@ -36,6 +36,15 @@ def generate_launch_description():
         description='Launch slam_toolbox in mapping mode. Set false '
                      'when using map_server+AMCL for navigation instead.',
     )
+    # Default is tuned for the gamefield (lidar range capped for the ramps);
+    # navigation/config/slam_toolbox_room.yaml is for mapping an ordinary room.
+    slam_params_arg = LaunchConfiguration('slam_params_file')
+    declare_slam_params_cmd = DeclareLaunchArgument(
+        'slam_params_file',
+        default_value=os.path.join(
+            get_package_share_directory("navigation"), "config", "slam_toolbox.yaml"),
+        description='slam_toolbox parameter file',
+    )
 
     # -----------------------------
     # 1. Robot State Publisher (starts first)
@@ -110,6 +119,10 @@ def generate_launch_description():
         executable='rplidar_composition',
         namespace='asterixbot',
         output='screen',
+        # The A1 sometimes times out on its first connect (SL_RESULT_OPERATION_TIMEOUT)
+        # and the node exits; a retry a moment later connects fine.
+        respawn=True,
+        respawn_delay=2.0,
         parameters=[{
             'serial_port': '/dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0',
             'serial_baudrate': 115200,
@@ -123,22 +136,19 @@ def generate_launch_description():
     # 3. slam_toolbox (starts after lidar node comes up) - MAPPING ONLY,
     # only included at all when slam:=true is passed.
     # -----------------------------
+    # Not slam_toolbox's own online_async_launch.py: that fires CONFIGURE the instant the
+    # process starts and fails ("Failed to make transition 'TRANSITION_CONFIGURE'") on a
+    # slow Raspberry Pi. slam_toolbox_robust.launch.py waits until the node is ready.
     slam_toolbox = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
-            [
-                os.path.join(
-                    get_package_share_directory("slam_toolbox"),
-                    "launch",
-                    "online_async_launch.py",
-                )
-            ]
+            os.path.join(
+                get_package_share_directory("bringup"),
+                "launch",
+                "slam_toolbox_robust.launch.py",
+            )
         ),
         launch_arguments={
-            'slam_params_file': os.path.join(
-                get_package_share_directory("navigation"),
-                "config",
-                "slam_toolbox.yaml",
-            ),
+            'slam_params_file': slam_params_arg,
             'use_sim_time': 'false',
         }.items(),
         condition=IfCondition(slam_arg),
@@ -147,19 +157,13 @@ def generate_launch_description():
     # -----------------------------
     # Event-based sequencing
     # -----------------------------
+    # slam_toolbox starts alongside the lidar, not on the lidar's OnProcessStart:
+    # the lidar respawns, and every respawn would start another slam_toolbox.
+    # slam_toolbox's own IfCondition above makes it a no-op when slam:=false.
     start_lidar_after_controller_manager = RegisterEventHandler(
         OnProcessStart(
             target_action=controller_manager,
-            on_start=[lidar_node],
-        )
-    )
-
-    # slam_toolbox's own IfCondition above means this simply no-ops
-    # when slam:=false - no separate condition needed here.
-    start_slam_after_lidar = RegisterEventHandler(
-        OnProcessStart(
-            target_action=lidar_node,
-            on_start=[slam_toolbox],
+            on_start=[lidar_node, slam_toolbox],
         )
     )
 
@@ -194,6 +198,7 @@ def generate_launch_description():
     return LaunchDescription(
         [
             declare_slam_cmd,
+            declare_slam_params_cmd,
             robot_state_publisher,
             controller_manager,
             diff_drive_spawner,
@@ -201,16 +206,15 @@ def generate_launch_description():
             imu_broad_spawner,
             ekf,
             start_lidar_after_controller_manager,
-            start_slam_after_lidar,
         ]
     )
 
     # -------LAUNCH COMMANDS--------
     # Mapping mode (build/update a map):
-    #   ros2 launch bringup zingira_bringup.launch.py slam:=true
+    #   ros2 launch bringup asterix_bringup.launch.py slam:=true
     #
     # Navigation mode (robot + lidar only, no SLAM):
-    #   ros2 launch bringup zingira_bringup.launch.py
+    #   ros2 launch bringup asterix_bringup.launch.py
     #   (then, in a SEPARATE terminal, once that's stable:)
     #   ros2 launch navigation nav2_bringup.launch.py map:=<path/to/map.yaml>
 

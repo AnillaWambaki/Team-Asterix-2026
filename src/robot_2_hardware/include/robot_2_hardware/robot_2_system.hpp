@@ -1,6 +1,7 @@
 #ifndef ROBOT_2_HARDWARE__ROBOT_2_SYSTEM_HPP_
 #define ROBOT_2_HARDWARE__ROBOT_2_SYSTEM_HPP_
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -8,7 +9,10 @@
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
 #include "hardware_interface/handle.hpp"
 #include "rclcpp/macros.hpp"
+#include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/state.hpp"
+#include "sensor_msgs/msg/range.hpp"
+#include "std_msgs/msg/float32.hpp"
 
 namespace robot_2_hardware
 {
@@ -107,6 +111,59 @@ private:
   bool sendMotorCommand(
     double left_velocity,
     double right_velocity);
+
+  // Pings ('p' -> "pong") until the ESP32 answers or timeout_ms passes.
+  bool waitForBoard(int timeout_ms);
+
+  // 'u' round trip; publishes /asterixbot/ultrasonic. A missed or
+  // malformed reply is only logged - motor control doesn't depend on it.
+  void pollUltrasonic(const rclcpp::Time & time);
+
+
+  // ==========================================================
+  // PERIPHERALS (hopper servo, ultrasonic + its pan servo)
+  //
+  // The plugin owns the only serial link to the ESP32, so the mission
+  // layer reaches the peripherals through topics on the hardware
+  // component's node:
+  //   /asterixbot/hopper_angle     std_msgs/Float32 in   (deg, 0-180)
+  //   /asterixbot/ultrasonic_pan   std_msgs/Float32 in   (deg, 90 = ahead)
+  //   /asterixbot/ultrasonic_stop_cm std_msgs/Float32 in (ESP32 auto-stop
+  //                                distance, 0 = off - e.g. while docking)
+  //   /asterixbot/ultrasonic       sensor_msgs/Range out
+  // The ESP32 itself refuses forward drive while an obstacle is inside the
+  // stop distance; the Pi only sets the distance.
+  // Subscription callbacks run on the controller_manager's executor, so
+  // they only store the target; write() sends it on the next cycle.
+  // ==========================================================
+
+  void setupPeripheralTopics();
+
+  std::atomic<float> hopper_angle_{162.0f};
+
+  std::atomic<float> ultrasonic_pan_{90.0f};
+
+  std::atomic<bool> servo_dirty_{false};
+
+  std::atomic<float> stop_cm_{15.0f};
+
+  std::atomic<bool> stop_dirty_{false};
+
+  rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr hopper_sub_;
+
+  rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr pan_sub_;
+
+  rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr stop_sub_;
+
+  rclcpp::Publisher<sensor_msgs::msg::Range>::SharedPtr ultrasonic_pub_;
+
+  // Polled every Nth read() cycle. The ESP32 measures in the background,
+  // so 'u' answers at once with its latest reading.
+  int ultrasonic_every_n_cycles_{6};
+
+  int cycle_count_{0};
+
+  std::string ultrasonic_frame_{"ultrasonic_link"};
 
 
   // ==========================================================
@@ -235,6 +292,11 @@ private:
   long previous_right_ticks_{0};
 
   bool first_read_{true};
+
+  // Missed 'b' replies in a row; read() only fails at max_read_failures_.
+  int read_failures_{0};
+
+  int max_read_failures_{5};
 
 
   // ==========================================================

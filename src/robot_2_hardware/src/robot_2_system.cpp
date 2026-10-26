@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <fcntl.h>
 #include <poll.h>
 #include <sstream>
@@ -189,10 +190,31 @@ hardware_interface::CallbackReturn Robot2System::on_init(
       "right_command_sign",
       1.0);
 
+  max_read_failures_ =
+    std::max(
+      1,
+      static_cast<int>(
+        getNumericParameter(
+          "max_read_failures",
+          5.0)));
+
+  // 0 disables ultrasonic polling.
+  ultrasonic_every_n_cycles_ =
+    static_cast<int>(
+      getNumericParameter(
+        "ultrasonic_every_n_cycles",
+        6.0));
+
+  ultrasonic_frame_ =
+    getStringParameter(
+      "ultrasonic_frame",
+      "ultrasonic_link");
+
   previous_left_ticks_ = 0;
   previous_right_ticks_ = 0;
 
   first_read_ = true;
+  read_failures_ = 0;
   active_ = false;
 
   RCLCPP_INFO(
@@ -243,6 +265,15 @@ hardware_interface::CallbackReturn Robot2System::on_configure(
     return hardware_interface::CallbackReturn::ERROR;
   }
 
+  // Opening the ESP32-S3's native USB port resets it, and at power-up it
+  // spends ~2 s calibrating the IMU. Wait until it answers 'p' with "pong"
+  // before anything else - the first 'b' would otherwise time out.
+  if (!waitForBoard(8000)) {
+    RCLCPP_WARN(
+      rclcpp::get_logger("robot_2_hardware"),
+      "ESP32 did not answer 'p' within 8 s - continuing anyway");
+  }
+
   if (!writeSerial("r\n")) {
     RCLCPP_WARN(
       rclcpp::get_logger("robot_2_hardware"),
@@ -252,8 +283,64 @@ hardware_interface::CallbackReturn Robot2System::on_configure(
   previous_left_ticks_ = 0;
   previous_right_ticks_ = 0;
   first_read_ = true;
+  read_failures_ = 0;
+
+  setupPeripheralTopics();
 
   return hardware_interface::CallbackReturn::SUCCESS;
+}
+
+
+// ============================================================
+// Peripheral topics (hopper servo, ultrasonic)
+// ============================================================
+
+void Robot2System::setupPeripheralTopics()
+{
+  auto node = get_node();
+
+  if (!node) {
+    RCLCPP_WARN(
+      rclcpp::get_logger("robot_2_hardware"),
+      "No hardware component node - servo/ultrasonic topics disabled");
+
+    return;
+  }
+
+  if (hopper_sub_) {
+    return;  // configured before (configure -> cleanup -> configure)
+  }
+
+  hopper_sub_ = node->create_subscription<std_msgs::msg::Float32>(
+    "/asterixbot/hopper_angle", 10,
+    [this](const std_msgs::msg::Float32::SharedPtr msg) {
+      hopper_angle_ = std::clamp(msg->data, 0.0f, 180.0f);
+      servo_dirty_ = true;
+    });
+
+  pan_sub_ = node->create_subscription<std_msgs::msg::Float32>(
+    "/asterixbot/ultrasonic_pan", 10,
+    [this](const std_msgs::msg::Float32::SharedPtr msg) {
+      ultrasonic_pan_ = std::clamp(msg->data, 0.0f, 180.0f);
+      servo_dirty_ = true;
+    });
+
+  stop_sub_ = node->create_subscription<std_msgs::msg::Float32>(
+    "/asterixbot/ultrasonic_stop_cm", 10,
+    [this](const std_msgs::msg::Float32::SharedPtr msg) {
+      stop_cm_ = std::max(msg->data, 0.0f);
+      stop_dirty_ = true;
+    });
+
+  ultrasonic_pub_ = node->create_publisher<sensor_msgs::msg::Range>(
+    "/asterixbot/ultrasonic", rclcpp::SensorDataQoS());
+
+  RCLCPP_INFO(
+    rclcpp::get_logger("robot_2_hardware"),
+    "Peripherals: /asterixbot/hopper_angle, /asterixbot/ultrasonic_pan, "
+    "/asterixbot/ultrasonic_stop_cm in, "
+    "/asterixbot/ultrasonic out (every %d cycles)",
+    ultrasonic_every_n_cycles_);
 }
 
 
@@ -297,6 +384,7 @@ hardware_interface::CallbackReturn Robot2System::on_activate(
   previous_left_ticks_ = 0;
   previous_right_ticks_ = 0;
   first_read_ = true;
+  read_failures_ = 0;
 
   active_ = true;
 
@@ -399,7 +487,7 @@ Robot2System::export_command_interfaces()
 // ============================================================
 
 hardware_interface::return_type Robot2System::read(
-  const rclcpp::Time &,
+  const rclcpp::Time & time,
   const rclcpp::Duration & period)
 {
   if (!active_) {
@@ -420,15 +508,32 @@ hardware_interface::return_type Robot2System::read(
 
   if (!combined_ok) {
 
-    // Encoder data is safety-critical (motor control depends on it),
-    // so a failed combined read still fails the whole cycle exactly
-    // as the old requestEncoders() failure did.
+    // Encoder data is safety-critical (motor control depends on it), but
+    // one late reply (USB hiccup, ESP32 busy) shouldn't take the whole
+    // robot down: keep the last state for a few cycles and only fail the
+    // cycle - which makes controller_manager deactivate the hardware -
+    // once max_read_failures replies in a row are missing. A stale reply
+    // that arrives late is flushed so it isn't read as the next one.
+    tcflush(serial_fd_, TCIFLUSH);
+
+    if (++read_failures_ < max_read_failures_) {
+      RCLCPP_WARN(
+        rclcpp::get_logger("robot_2_hardware"),
+        "Missed combined encoder/IMU reply (%d/%d in a row)",
+        read_failures_, max_read_failures_);
+
+      return hardware_interface::return_type::OK;
+    }
+
     RCLCPP_ERROR(
       rclcpp::get_logger("robot_2_hardware"),
-      "Failed to read combined encoder/IMU data");
+      "Failed to read combined encoder/IMU data %d times in a row",
+      read_failures_);
 
     return hardware_interface::return_type::ERROR;
   }
+
+  read_failures_ = 0;
 
   // ----------------------------------------------------------
   // Convert cumulative ticks to wheel positions
@@ -519,6 +624,17 @@ hardware_interface::return_type Robot2System::read(
     imu_state_[9] = az;
   }
 
+  // ----------------------------------------------------------
+  // Ultrasonic (slow, non-critical)
+  // ----------------------------------------------------------
+
+  if (ultrasonic_pub_ && ultrasonic_every_n_cycles_ > 0 &&
+      ++cycle_count_ >= ultrasonic_every_n_cycles_)
+  {
+    cycle_count_ = 0;
+    pollUltrasonic(time);
+  }
+
   return hardware_interface::return_type::OK;
 }
 
@@ -570,6 +686,39 @@ hardware_interface::return_type Robot2System::write(
       "Failed to send motor command");
 
     return hardware_interface::return_type::ERROR;
+  }
+
+  // Servos: only when a new target arrived. The firmware sets both
+  // with one 'v <hopper> <pan>' command.
+  if (servo_dirty_.exchange(false)) {
+    std::ostringstream servo;
+    servo.setf(std::ios::fixed);
+    servo.precision(0);
+    servo << "v " << hopper_angle_.load() << " " << ultrasonic_pan_.load() << "\n";
+
+    if (!writeSerial(servo.str())) {
+      RCLCPP_WARN(
+        rclcpp::get_logger("robot_2_hardware"),
+        "Failed to send servo command");
+      servo_dirty_ = true;  // retry next cycle
+    }
+  }
+
+  // ESP32 auto-stop distance. 'a' replies "<cm> <blocked>"; read it here so
+  // it isn't mistaken for the next 'b' response.
+  if (stop_dirty_.exchange(false)) {
+    std::ostringstream stop;
+    stop.setf(std::ios::fixed);
+    stop.precision(1);
+    stop << "a " << stop_cm_.load() << "\n";
+
+    std::string reply;
+    if (!writeSerial(stop.str()) || !readLine(reply, 40)) {
+      RCLCPP_WARN(
+        rclcpp::get_logger("robot_2_hardware"),
+        "Failed to set ultrasonic stop distance");
+      stop_dirty_ = true;
+    }
   }
 
   return hardware_interface::return_type::OK;
@@ -964,6 +1113,90 @@ bool Robot2System::sendMotorCommand(
 
   return writeSerial(
     command.str());
+}
+
+
+// ============================================================
+// WAIT FOR BOARD
+//
+// Pings until the ESP32 answers "pong" or timeout_ms passes. Drops
+// whatever else arrives meanwhile.
+// ============================================================
+
+bool Robot2System::waitForBoard(int timeout_ms)
+{
+  const auto start = std::chrono::steady_clock::now();
+  int attempts = 0;
+
+  while (std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now() - start).count() < timeout_ms)
+  {
+    ++attempts;
+    tcflush(serial_fd_, TCIFLUSH);
+
+    std::string line;
+    if (writeSerial("p\n") && readLine(line, 250) && line == "pong") {
+      tcflush(serial_fd_, TCIFLUSH);
+      RCLCPP_INFO(
+        rclcpp::get_logger("robot_2_hardware"),
+        "ESP32 ready after %d ping(s)", attempts);
+      return true;
+    }
+  }
+
+  return false;
+}
+
+
+// ============================================================
+// ULTRASONIC
+//
+// ESP32 response to 'u': "<cm>" with one decimal, -1 = no echo
+// (nothing within ~4 m).
+// ============================================================
+
+void Robot2System::pollUltrasonic(const rclcpp::Time & time)
+{
+  if (!writeSerial("u\n")) {
+    return;
+  }
+
+  std::string line;
+
+  if (!readLine(line, 40)) {
+    RCLCPP_WARN_THROTTLE(
+      rclcpp::get_logger("robot_2_hardware"),
+      *get_clock(), 5000,
+      "No ultrasonic reply");
+
+    return;
+  }
+
+  double cm = 0.0;
+  std::stringstream ss(line);
+
+  if (!(ss >> cm)) {
+    RCLCPP_WARN_THROTTLE(
+      rclcpp::get_logger("robot_2_hardware"),
+      *get_clock(), 5000,
+      "Invalid ultrasonic reply: '%s'", line.c_str());
+
+    return;
+  }
+
+  sensor_msgs::msg::Range msg;
+  msg.header.stamp = time;
+  msg.header.frame_id = ultrasonic_frame_;
+  msg.radiation_type = sensor_msgs::msg::Range::ULTRASOUND;
+  msg.field_of_view = 0.26;   // HC-SR04 ~15 deg cone
+  msg.min_range = 0.02;
+  msg.max_range = 4.0;
+  // REP-117: nothing in range -> +inf
+  msg.range = cm < 0.0 ?
+    std::numeric_limits<float>::infinity() :
+    static_cast<float>(cm / 100.0);
+
+  ultrasonic_pub_->publish(msg);
 }
 
 
