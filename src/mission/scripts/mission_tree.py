@@ -40,7 +40,12 @@ STOP_TOPIC = '/asterixbot/ultrasonic_stop_cm'
 
 # Parameter defaults. Poses are [x, y, yaw] in the map frame - PLACEHOLDERS:
 # measure them on the real map (RViz "Publish Point" / 2D Goal Pose).
+STAGES = ('classify', 'loading', 'obstacles', 'gate', 'offload', 'finish')
+
 DEFAULTS = {
+    # mission parts to run, in this order; for tests a subset, e.g. ['classify', 'offload']
+    # (offload needs classify - it goes to the section for the classified waste)
+    'stages': list(STAGES),
     'tick_hz': 10.0,
     'wait_for_start': False,         # hold still until /mission/start (autostart service)
     'runs': 1,                       # waste runs before the tree finishes
@@ -193,16 +198,22 @@ def create_tree(p):
         mb.PublishFloat('Close hopper', '/asterixbot/hopper_angle', p['hopper_closed_angle']),
     ])
 
+    # stages: for tests, run only some of the mission (default: all of it, in order)
+    stages = [s.strip() for s in p['stages']]
+    unknown = sorted(set(stages) - set(STAGES))
+    if unknown:
+        raise ValueError('unknown stages %s - use any of %s' % (unknown, list(STAGES)))
+    built = {'classify': classify, 'loading': load, 'obstacles': obstacles,
+             'gate': gate, 'offload': offload}
     run = py_trees.composites.Sequence(name='Waste run', memory=True)
     run.add_children([
         mb.PublishFloat('Close hopper (start)', '/asterixbot/hopper_angle',
                         p['hopper_closed_angle']),
         mb.PublishFloat('Ultrasonic ahead', '/asterixbot/ultrasonic_pan', 90.0),
         mb.PublishFloat('Auto-stop on (start)', STOP_TOPIC, p['esp32_stop_cm']),
-        classify, load, obstacles, gate, offload,
-    ])
+    ] + [built[s] for s in STAGES if s in stages and s in built])
     # vii. finish zone + controlled stop (guide: 2 + 2 pts)
-    if len(p['finish']) == 3:
+    if len(p['finish']) == 3 and 'finish' in stages:
         run.add_children([mb.navigate_to('To finish zone', list(p['finish'])),
                           mb.ControlledStop('Controlled stop', p['stop_hold'])])
     else:
