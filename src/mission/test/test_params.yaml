@@ -1,0 +1,21 @@
+# Distinct poses so fake_robot.py's log shows where each goal went.
+mission_tree:
+  ros__parameters:
+    nav2_ready_timeout: 0.0   # fake_robot.py has no Nav2 lifecycle nodes to wait for
+    load_wait: 0.5
+    obstacle_pause: 0.5
+    hopper_open_time: 0.5
+    loading:
+      plastic: [1.0, 0.0, 0.0]
+      metal:   [2.0, 0.0, 0.0]
+      organic: [3.0, 0.0, 0.0]
+    obstacle_zone_exit: [9.0, 0.0, 0.0]
+    gate_approach: [11.0, 0.0, 0.0]
+    gate_through:  [12.0, 0.0, 0.0]
+    ramp_route: [21.0, 0.0, 0.0, 22.0, 0.0, 1.57]
+    offload:
+      plastic: [31.0, 0.0, 0.0]
+      organic: [32.0, 0.0, 0.0]
+      metal:   [33.0, 0.0, 0.0]
+    finish: [40.0, 0.0, 0.0]
+    colour_check_timeout: 1.5

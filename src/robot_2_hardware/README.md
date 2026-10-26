@@ -24,10 +24,39 @@ and class `Robot2System`; they are not tied to any other robot.) It is only used
   `u`, `p`, `d`, `h`) is in `firmware/Robotics_Dojo_Rover_2026/README.md` and
   `firmware/Robotics_Dojo_Rover_2026/src/main.cpp`.
 
+## Peripherals (hopper servo, ultrasonic)
+
+The plugin owns the only serial link to the ESP32, so it also carries the
+peripheral commands. It creates these topics on its hardware component node
+(set up in `on_configure`):
+
+| Topic | Type | Direction | Serial command |
+|---|---|---|---|
+| `/asterixbot/hopper_angle` | `std_msgs/Float32` (deg) | in | `v <hopper> <pan>`, sent on the next `write()` |
+| `/asterixbot/ultrasonic_pan` | `std_msgs/Float32` (deg, 90 = ahead) | in | same `v` command |
+| `/asterixbot/ultrasonic_stop_cm` | `std_msgs/Float32` (cm, 0 = off) | in | `a <cm>` - ESP32 auto-stop distance; the reply is read and discarded |
+| `/asterixbot/ultrasonic` | `sensor_msgs/Range` (m, `+inf` = nothing in range) | out | `u`, every `ultrasonic_every_n_cycles` `read()` cycles |
+
+Hopper door: 162° = closed, opens clockwise to 90°. The ESP32 drives the
+servos and does the auto-stop itself (see `firmware/Robotics_Dojo_Rover_2026/README.md`);
+the Pi only sends targets. Callbacks only store the value; all serial traffic
+stays in the `read()`/`write()` thread.
+
+Hardware parameters: `ultrasonic_every_n_cycles` (default 6 = 5 Hz at the
+30 Hz controller rate, 0 = don't poll), `ultrasonic_frame` (default
+`ultrasonic_link`).
+
+```bash
+ros2 topic pub --once /asterixbot/hopper_angle std_msgs/Float32 "{data: 90.0}"    # open
+ros2 topic pub --once /asterixbot/hopper_angle std_msgs/Float32 "{data: 162.0}"   # close
+ros2 topic echo /asterixbot/ultrasonic --field range
+```
+
 ## Topics
 
-This plugin publishes and subscribes to nothing itself. The topics come from the
-controllers loaded on top of it (`asterixbot_bringup.launch.py`,
+Apart from the peripheral topics above, this plugin publishes and subscribes to
+nothing itself. The other topics come from the
+controllers loaded on top of it (`asterix_bringup.launch.py`,
 `bringup/config/my_controllers_real.yaml`):
 
 | Topic | Published by | Notes |
@@ -69,7 +98,7 @@ parameter server.
 ## Testing on real hardware
 
 ```bash
-ros2 launch bringup asterixbot_bringup.launch.py
+ros2 launch bringup asterix_bringup.launch.py
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true -r cmd_vel:=/asterixbot/cmd_vel
 ```
 

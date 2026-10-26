@@ -14,3 +14,14 @@ vision_publisher:
     gate_hsv_low: [170, 120, 70]
     gate_hsv_high: [10, 255, 255]
     gate_closed_fraction: 0.02   # share of the frame that must be the sign colour
+    # Deposit bins (guide: Blue = plastic, Green = organic, Red = metal) ->
+    # /vision/bin_colour. OpenCV HSV, H 0-179; red wraps (low H > high H).
+    # UNCALIBRATED: point the camera at each real bin and adjust.
+    bin_colour_enabled: true
+    bin_blue_hsv_low: [100, 120, 50]
+    bin_blue_hsv_high: [130, 255, 255]
+    bin_green_hsv_low: [40, 80, 50]
+    bin_green_hsv_high: [85, 255, 255]
+    bin_red_hsv_low: [170, 120, 70]
+    bin_red_hsv_high: [10, 255, 255]
+    bin_min_fraction: 0.15     # share of the lower half of the frame

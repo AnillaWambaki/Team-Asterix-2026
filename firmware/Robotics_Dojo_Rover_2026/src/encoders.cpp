@@ -1,28 +1,32 @@
 #include "encoders.h"
 #include "pinout.h"
 
-// volatile informs the compiler that these variables change outside 
+// volatile informs the compiler that these variables change outside
 // the main thread (inside hardware interrupt routines)
 static volatile long left_tick_count = 0;
 static volatile long right_tick_count = 0;
 
-// Interrupt Service Routines (ISRs) stored in IRAM for high-speed execution
+// Tick-direction flips (see LEFT_ENC_INVERT / RIGHT_ENC_INVERT in pinout.h)
+static volatile bool left_invert = LEFT_ENC_INVERT;
+static volatile bool right_invert = RIGHT_ENC_INVERT;
+
+// Interrupt Service Routines (ISRs) stored in IRAM for high-speed execution.
+// Rising edge of A; the level of B gives the direction.
 void IRAM_ATTR leftEncoderISR() {
-    int b_val = digitalRead(L_ENC_B);
-    if (b_val == LOW) {
-        left_tick_count++;
+    const bool fwd = (digitalRead(L_ENC_B) == LOW) != left_invert;
+    if (fwd) {
+        left_tick_count = left_tick_count + 1;
     } else {
-        left_tick_count--;
+        left_tick_count = left_tick_count - 1;
     }
 }
 
 void IRAM_ATTR rightEncoderISR() {
-    int b_val = digitalRead(R_ENC_B);
-    // Note: If right motor is mounted mirrored to left, swap ++ and --
-    if (b_val == LOW) {
-        right_tick_count++;
+    const bool fwd = (digitalRead(R_ENC_B) == LOW) != right_invert;
+    if (fwd) {
+        right_tick_count = right_tick_count + 1;
     } else {
-        right_tick_count--;
+        right_tick_count = right_tick_count - 1;
     }
 }
 
@@ -59,4 +63,14 @@ void resetEncoders() {
     left_tick_count = 0;
     right_tick_count = 0;
     interrupts();
+}
+
+void setEncoderInvert(bool left, bool right) {
+    left_invert = left;
+    right_invert = right;
+}
+
+void getEncoderInvert(bool &left, bool &right) {
+    left = left_invert;
+    right = right_invert;
 }

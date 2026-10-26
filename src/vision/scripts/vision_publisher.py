@@ -7,6 +7,8 @@
                        original classifier from model/asterix. Majority-voted.
   /vision/detections   std_msgs/String  JSON list, hailo backend only:
                        [{"class": "metal", "score": 0.91, "box": [x1, y1, x2, y2]}, ...]
+  /vision/bin_colour   std_msgs/String  blue | green | red | none  (dominant colour in the
+                       lower half of the frame - the deposit section in front)
   /vision/gate_status  std_msgs/String  open | closed | unknown
                        (HSV colour mask of the gate's stop sign - tune the range)
 
@@ -58,10 +60,21 @@ class VisionPublisher(Node):
         self.declare_parameter('gate_hsv_low', [170, 120, 70])
         self.declare_parameter('gate_hsv_high', [10, 255, 255])
         self.declare_parameter('gate_closed_fraction', 0.02)
+        # Deposit bins (guide: Blue plastic, Green organic, Red metal).
+        # UNCALIBRATED - check each colour with the real camera and bins.
+        self.declare_parameter('bin_colour_enabled', True)
+        self.declare_parameter('bin_blue_hsv_low', [100, 120, 50])
+        self.declare_parameter('bin_blue_hsv_high', [130, 255, 255])
+        self.declare_parameter('bin_green_hsv_low', [40, 80, 50])
+        self.declare_parameter('bin_green_hsv_high', [85, 255, 255])
+        self.declare_parameter('bin_red_hsv_low', [170, 120, 70])     # red wraps: low H > high H
+        self.declare_parameter('bin_red_hsv_high', [10, 255, 255])
+        self.declare_parameter('bin_min_fraction', 0.15)  # of the lower half of the frame
 
         self.waste_pub = self.create_publisher(String, '/vision/waste_type', 10)
         self.det_pub = self.create_publisher(String, '/vision/detections', 10)
         self.gate_pub = self.create_publisher(String, '/vision/gate_status', 10)
+        self.bin_pub = self.create_publisher(String, '/vision/bin_colour', 10)
         self.votes = deque(maxlen=self.get_parameter('vote_window').value)
 
         self.interpreter = None
@@ -139,6 +152,12 @@ class VisionPublisher(Node):
                 self.get_parameter('gate_hsv_high').value,
                 self.get_parameter('gate_closed_fraction').value)
             self.gate_pub.publish(String(data=status))
+        if self.get_parameter('bin_colour_enabled').value:
+            g = lambda n: self.get_parameter(n).value  # noqa: E731
+            colour = color_mask.dominant_colour(rgb, {
+                c: (g('bin_%s_hsv_low' % c), g('bin_%s_hsv_high' % c))
+                for c in ('blue', 'green', 'red')}, g('bin_min_fraction'))
+            self.bin_pub.publish(String(data=colour))
 
 
 def main():

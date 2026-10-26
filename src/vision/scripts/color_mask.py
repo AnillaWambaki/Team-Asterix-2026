@@ -38,3 +38,21 @@ def mask_centroid(rgb, low, high, min_fraction=0.002):
 def gate_status(rgb, low, high, closed_fraction=0.02):
     """'closed' when the gate's stop sign fills enough of the frame, else 'open'."""
     return 'closed' if mask_fraction(rgb, low, high) >= closed_fraction else 'open'
+
+
+def dominant_colour(rgb, ranges, min_fraction=0.15, region='lower'):
+    """Name of the colour in `ranges` ({name: (hsv_low, hsv_high)}) that covers
+    the most of the image region, or 'none' if none covers min_fraction.
+
+    region 'lower' looks at the bottom half only - with the camera facing a
+    colour-coded floor section / bin, that half is the section itself, not
+    whatever is behind it.
+    """
+    if region == 'lower':
+        rgb = rgb[rgb.shape[0] // 2:]
+    best, best_frac = 'none', min_fraction
+    for name, (low, high) in ranges.items():
+        frac = mask_fraction(rgb, low, high)
+        if frac >= best_frac:
+            best, best_frac = name, frac
+    return best

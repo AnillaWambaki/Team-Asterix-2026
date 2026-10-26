@@ -34,6 +34,11 @@ slam_toolbox:
     # the FLOOR ~2 m away (0.25 / tan 7deg). Those floor hits look like walls
     # and tore the map in sim. Walls are never far away on this field.
     max_laser_range: 1.8
+    # Ignore returns off the robot itself: the lidar sees the chassis ~0.2 m
+    # behind it, and SLAM mapped that as obstacles around wherever the robot
+    # stood - the costmaps then put the robot inside "walls" (collision ahead,
+    # spin/backup aborted). Farthest footprint corner from the lidar is 0.24 m.
+    min_laser_range: 0.28
     minimum_time_interval: 0.5
     transform_timeout: 0.2
     tf_buffer_duration: 30.0

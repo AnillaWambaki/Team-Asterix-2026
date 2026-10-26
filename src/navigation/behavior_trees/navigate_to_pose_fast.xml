@@ -1,0 +1,69 @@
+<!--
+  asterixbot NavigateToPose tree for ORDINARY rooms and corridors (no dynamic
+  gate): replans once a second and keeps its recoveries short.
+
+  Why it exists: navigate_to_pose_gate_aware.xml is built for the competition
+  gate - it never replans, and whenever the path looks blocked it pauses 1 s,
+  backs up 0.30 m and waits 5 s for the gate to open (then replans). In a room
+  the costmap shifts a cell or two all the time, so that adds up to many
+  seconds of "thinking" before the robot drives. Nav2's stock tree has a 5 s
+  Wait and a 0.30 m back-up in its recoveries too.
+
+  This tree:
+    1. plans at the start and then replans every 1 s (RateController) - a
+       moved obstacle or a pose correction just produces a new path;
+    2. if planning or following fails once, clears the costmap it blames and
+       tries again straight away;
+    3. only after that, runs ONE short recovery per failed attempt, in this
+       order: clear both costmaps -> turn 0.8 rad -> wait 1 s -> back up
+       0.15 m. Each is followed by a new plan. Four failed attempts in a row
+       and the goal is aborted (the mission tree sees FAILURE) instead of
+       dithering for a minute.
+
+  Use it:  ros2 launch mission robot.launch.py nav_bt:=fast
+     or    ros2 launch navigation nav2_bringup.launch.py map:=... \
+             bt_xml:=$(ros2 pkg prefix navigation)/share/navigation/behavior_trees/navigate_to_pose_fast.xml
+-->
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <RecoveryNode number_of_retries="4" name="NavigateRecovery">
+
+      <PipelineSequence name="NavigateWithReplanning">
+        <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
+        <PlannerSelector selected_planner="{selected_planner}" default_planner="GridBased" topic_name="planner_selector"/>
+
+        <RateController hz="1.0">
+          <RecoveryNode number_of_retries="1" name="ComputePathToPose">
+            <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
+            <Sequence>
+              <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
+              <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
+            </Sequence>
+          </RecoveryNode>
+        </RateController>
+
+        <RecoveryNode number_of_retries="1" name="FollowPath">
+          <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
+          <Sequence>
+            <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
+            <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
+          </Sequence>
+        </RecoveryNode>
+      </PipelineSequence>
+
+      <ReactiveFallback name="RecoveryFallback">
+        <GoalUpdated/>
+        <RoundRobin name="RecoveryActions">
+          <Sequence name="ClearingActions">
+            <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
+            <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
+          </Sequence>
+          <Spin spin_dist="0.8" error_code_id="{spin_error_code}"/>
+          <Wait wait_duration="1.0"/>
+          <BackUp backup_dist="0.15" backup_speed="0.05" time_allowance="6.0" error_code_id="{backup_error_code}"/>
+        </RoundRobin>
+      </ReactiveFallback>
+
+    </RecoveryNode>
+  </BehaviorTree>
+</root>

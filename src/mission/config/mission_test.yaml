@@ -1,0 +1,51 @@
+# Test run on the live map in the open area (2026-10-26, 04:1x), from RViz
+# clicks (~/checkpoints_open.csv) checked against the map.
+# Map frame = where this SLAM session started: the robot must start there,
+# facing the same way.
+#
+#   P1 ( 0.41,  0.04)  garbage image: classify + "loading"   (as clicked, 0.42 m clear)
+#   P2 ( 0.69, -0.75)  dynamic obstacles  (click 1.04,-0.90 was on the obstacles;
+#                      moved 0.38 m beside them, 0.37 m clear)
+#   P3 ( 0.26, -0.16)  drop-off  (click 0.01,0.14 was 0.08 m from obstacles;
+#                      moved 0.39 m, 0.46 m clear - room for the 180 turn)
+#
+# Route: start -> P1 (classify, wait 2 s) -> P2 -> turn to P3, "gate":
+# clear 0.35 m ahead -> P3, blocked (stand in front) -> back via P1 -> P3
+# -> turn 180, hopper open 90 / closed 162.
+mission_tree:
+  ros__parameters:
+    wait_for_start: true
+    runs: 1
+
+    classify_pose: [0.41, 0.04, 0.09]      # heading as driven from the start
+    classify_stable_count: 3
+
+    loading:
+      plastic: [0.41, 0.04, 0.09]
+      metal:   [0.41, 0.04, 0.09]
+      organic: [0.41, 0.04, 0.09]
+    dock_distance: 0.0                     # 0 = no drive-in nudge
+    load_wait: 2.0
+
+    obstacle_zone_exit: [0.69, -0.75, -1.23]
+    esp32_stop_cm: 15.0
+    ultrasonic_stop_distance: 0.15
+    obstacle_retries: 5
+    obstacle_pause: 2.0
+
+    gate_approach: [0.69, -0.75, 2.20]     # P2, turned to face P3
+    gate_through:  [0.26, -0.16, 2.20]     # P3
+    gate_wait: 3.5
+    gate_source: lidar
+    gate_open_range: 0.35
+    ramp_route: [0.41, 0.04, 0.09]         # "ramp" = back via P1
+
+    offload:
+      plastic: [0.26, -0.16, 2.20]
+      organic: [0.26, -0.16, 2.20]
+      metal:   [0.26, -0.16, 2.20]
+    offload_turn: 3.14159
+    hopper_open_angle: 90.0
+    hopper_closed_angle: 162.0
+    hopper_open_time: 2.0
+    finish: [0.0]                          # no finish leg in the test area (just stop)

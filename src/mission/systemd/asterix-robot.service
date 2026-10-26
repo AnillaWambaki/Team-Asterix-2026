@@ -1,0 +1,28 @@
+# Starts the whole Asterix stack at boot (mission/launch/robot.launch.py).
+# The robot holds still until: ros2 topic pub --once /mission/start std_msgs/msg/Empty
+# Install with mission/systemd/install.sh; logs: journalctl -u asterix-robot -f
+[Unit]
+Description=Asterix robot (base, lidar, Nav2, vision, mission tree)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=asterix
+Group=asterix
+SupplementaryGroups=dialout video render gpio i2c spi
+# Same domain as the team's terminals (~/.bashrc). Anything else on domain 0 on
+# this network - e.g. a laptop running the simulation - shares the robot's topics.
+Environment=ROS_DOMAIN_ID=0
+Environment=PYTHONUNBUFFERED=1
+# give the ESP32 and the lidar's USB a moment after boot
+ExecStartPre=/bin/sleep 5
+ExecStart=/bin/bash -c 'source /opt/ros/jazzy/setup.bash && source /home/asterix/RDJ-2026/install/setup.bash && exec ros2 launch mission robot.launch.py'
+# ros2 launch shuts its nodes down on SIGINT
+KillSignal=SIGINT
+TimeoutStopSec=20
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -31,7 +31,7 @@ def generate_launch_description():
             # can stall TF lookups and scan buffering, degrading or
             # corrupting the resulting map. slam_toolbox.yaml itself
             # already declares use_sim_time: false, and
-            # asterixbot_bringup.launch.py's inline slam_toolbox include
+            # asterix_bringup.launch.py's inline slam_toolbox include
             # already does this correctly - this file was the
             # inconsistent one.
             # launch_sim.launch.py passes use_sim_time:=true; real robot

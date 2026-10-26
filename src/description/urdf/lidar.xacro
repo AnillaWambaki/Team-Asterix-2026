@@ -14,7 +14,7 @@
             <!-- spin head is 12 mm off the mesh origin (motor bump points forward) -->
             <origin xyz="0.012 0 0" rpy="${pi/2} 0 0"/>
             <geometry>
-                <mesh filename="file://$(find description)/meshes/rp_lidar.stl" scale="1 1 1"/>
+                <mesh filename="package://description/meshes/rp_lidar.stl" scale="1 1 1"/>
             </geometry>
             <material name="black"/>
     </visual>
