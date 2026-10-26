@@ -17,14 +17,16 @@ mission_tree:
     classify_timeout: 20.0          # s, 0 = wait forever
     classify_fallback: "plastic"
 
-    # ii + iii. loading station: one zone per waste type - pose in front of each zone, facing in
+    # ii + iii. loading station: one zone per waste type - pose in front of each zone, facing in;
+    # there the robot turns 180 (hopper to the station), stops and waits to be loaded
     loading:
       plastic: [0.0, 0.0, 0.0]
       metal:   [0.0, 0.0, 0.0]
       organic: [0.0, 0.0, 0.0]
-    dock_distance: 0.25            # m driven in under the station, then backed out
+    loading_turn: 3.14159          # rad; 0 = load facing the station
+    dock_distance: 0.25            # m reversed in under the station (after the turn), then out
     dock_speed: 0.06
-    load_wait: 5.0                 # s parked under the station
+    load_wait: 5.0                 # s stopped at the station, receiving the waste
     undock: true
 
     # iv. dynamic obstacle zone
@@ -37,7 +39,7 @@ mission_tree:
     # v. closed gate: wait, else go back and take the ramp
     gate_approach: [0.0, 0.0, 0.0] # ~0.4 m before the gate, facing it
     gate_through:  [0.0, 0.0, 0.0] # just past the gate
-    gate_wait: 3.5                 # rule: the gate opens within 3 s
+    gate_wait: 3.0                 # s; still closed after this -> ramp (Path 1)
     gate_source: lidar             # lidar | vision | either
     gate_open_range: 0.8           # m clear straight ahead counts as open
     ramp_route: [0.0, 0.0, 0.0]    # waypoints, flat: [x1, y1, yaw1, x2, y2, yaw2, ...]

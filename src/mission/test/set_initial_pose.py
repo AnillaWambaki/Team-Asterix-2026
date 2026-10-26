@@ -25,6 +25,10 @@ else:
     x0, y0 = float(sys.argv[1]), float(sys.argv[2])
     search = float(sys.argv[3]) if len(sys.argv) > 3 else 0.3
 LASER_X = 0.0515                      # base_footprint -> laser_frame (lidar.xacro)
+# Far returns go through doorways into space the map does not cover; past
+# ~2.5 m they outweighed the near walls and the global search picked the
+# 180-degree mirror of the offload area (0.03 m "fit" for a wrong pose).
+MAX_RANGE = 2.5
 
 rclpy.init()
 node = rclpy.create_node('set_initial_pose')
@@ -48,7 +52,7 @@ pts = []
 for s in scans[-3:]:
     a = s.angle_min + np.arange(len(s.ranges)) * s.angle_increment
     r = np.array(s.ranges)
-    ok = np.isfinite(r) & (r > s.range_min) & (r < min(s.range_max, 4.0))
+    ok = np.isfinite(r) & (r > s.range_min) & (r < min(s.range_max, MAX_RANGE))
     pts.append(np.stack([LASER_X + r[ok] * np.cos(a[ok]), r[ok] * np.sin(a[ok])], 1))
 pts = np.concatenate(pts)
 print('map %dx%d, %d scan points' % (m.info.width, m.info.height, len(pts)))

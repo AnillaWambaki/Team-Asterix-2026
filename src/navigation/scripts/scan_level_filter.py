@@ -9,7 +9,8 @@ off (seen in sim as a 0.25 m error at the top of the right-hand ramp).
 
 This republishes /asterixbot/scan as /asterixbot/scan_level with every beam
 beyond `safety * h / tan(tilt)` blanked (set to +inf, which AMCL treats as
-"no return"), where tilt = max(|roll|, |pitch|) from the IMU. Level scans
+"no return"), where tilt = max(|roll|, |pitch|) from the IMU, less its level-ground
+offset (imu_roll_offset_deg / imu_pitch_offset_deg). Level scans
 pass through untouched.
 
 Shortening instead of dropping tilted scans matters: AMCL only applies
@@ -45,6 +46,12 @@ class ScanLevelFilter(Node):
         self.declare_parameter('safety', 0.8)
         # below this tilt the scan is passed through unchanged
         self.declare_parameter('min_tilt_deg', 1.0)
+        # IMU reading on level ground (mounting offset), subtracted before the
+        # tilt check. Measured on the real robot at rest on flat floor
+        # (200 samples, sd < 0.03 deg); without it every level scan was cut at
+        # ~2.8 m and AMCL lost the far walls. Re-measure if the IMU is remounted.
+        self.declare_parameter('imu_roll_offset_deg', 2.17)
+        self.declare_parameter('imu_pitch_offset_deg', -4.08)
         # an IMU older than this is treated as unknown -> scans pass through
         self.declare_parameter('imu_timeout', 0.5)
         # Robot outline in base_footprint (= nav2_params.yaml footprint) and
@@ -58,6 +65,8 @@ class ScanLevelFilter(Node):
         self.safety = float(p('safety'))
         self.min_tilt = math.radians(float(p('min_tilt_deg')))
         self.imu_timeout = float(p('imu_timeout'))
+        self.roll0 = math.radians(float(p('imu_roll_offset_deg')))
+        self.pitch0 = math.radians(float(p('imu_pitch_offset_deg')))
         m = float(p('self_margin'))
         fx, fy = p('footprint_x'), p('footprint_y')
         self.box = (fx[0] - m, fx[1] + m, fy[0] - m, fy[1] + m)
@@ -77,7 +86,7 @@ class ScanLevelFilter(Node):
         q = msg.orientation
         roll = math.atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y))
         pitch = math.asin(max(-1.0, min(1.0, 2 * (q.w * q.y - q.z * q.x))))
-        self.tilt = max(abs(roll), abs(pitch))
+        self.tilt = max(abs(roll - self.roll0), abs(pitch - self.pitch0))
         self.imu_stamp = self.get_clock().now()
 
     def on_scan(self, msg):

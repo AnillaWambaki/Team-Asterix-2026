@@ -4,7 +4,7 @@
 One waste run, from the team's whiteboard:
   i.   classify the waste (camera)                     /vision/waste_type
   ii.  drive to that waste's loading station            Nav2
-  iii. drive in underneath, wait to be loaded, back out
+  iii. turn 180 deg (hopper to the station), stop, wait to be loaded
   iv.  cross the dynamic obstacle zone                  Nav2 (lidar) + ultrasonic stop
   v.   at the gate: wait up to 3 s for it to open;      lidar / vision
        still closed -> go back and take the ramp
@@ -62,10 +62,13 @@ DEFAULTS = {
     'loading.plastic': [0.0, 0.0, 0.0],
     'loading.metal': [0.0, 0.0, 0.0],
     'loading.organic': [0.0, 0.0, 0.0],
-    'dock_distance': 0.25,           # m driven in under the station (and back out)
+    # turn at the station so the hopper (at the back) faces it, like the offload
+    # turn; 0 = load facing the station
+    'loading_turn': math.pi,
+    'dock_distance': 0.25,           # m in under the station (reversing if turned), and out
     'dock_speed': 0.06,
-    'load_wait': 5.0,                # s parked under the station
-    'undock': True,                  # back out the way it came in
+    'load_wait': 5.0,                # s stopped at the station, receiving the waste
+    'undock': True,                  # leave the way it came in
     'obstacle_zone_exit': [0.0, 0.0, 0.0],
     'esp32_stop_cm': 15.0,           # ESP32 refuses forward drive inside this
     'ultrasonic_stop_distance': 0.15,  # m - tree pauses + retries inside this
@@ -73,7 +76,7 @@ DEFAULTS = {
     'obstacle_pause': 2.0,           # s to let a moving obstacle pass
     'gate_approach': [0.0, 0.0, 0.0],   # ~0.4 m before the gate, facing it
     'gate_through': [0.0, 0.0, 0.0],    # just past the gate
-    'gate_wait': 3.5,                # rule: the gate opens within 3 s
+    'gate_wait': 3.0,                # s; still closed after this -> ramp (Path 1)
     'gate_source': 'lidar',          # lidar | vision | either
     'gate_open_range': 0.8,          # m clear straight ahead = open
     # ramp route as flat waypoint list: [x1, y1, yaw1, x2, y2, yaw2, ...]
@@ -141,16 +144,22 @@ def create_tree(p):
     # trip it, so the auto-stop is off from docking until clear again.
     # dock_distance <= 0: just wait at the loading pose (no drive in/out)
     docking = p['dock_distance'] > 0.0
+    turned = abs(p['loading_turn']) > 0.01
     load.add_child(mb.navigate_to('To loading station', per_waste(p, 'loading')))
+    if turned:
+        load.add_child(mb.spin('Turn 180 (loading)', p['loading_turn']))
+    # turned, the hopper leads: reverse in, drive out
+    dock_in, dock_out = (mb.back_up, mb.drive_forward) if turned else (mb.drive_forward, mb.back_up)
     if docking:
         load.add_children([
             mb.PublishFloat('Auto-stop off', STOP_TOPIC, 0.0),
-            mb.drive_forward('Drive under station', p['dock_distance'], p['dock_speed']),
+            dock_in('Under station', p['dock_distance'], p['dock_speed']),
         ])
-    load.add_child(wait('Wait for load', p['load_wait']))
+    load.add_children([mb.ControlledStop('Stop to receive', p['stop_hold']),
+                       wait('Wait for load', p['load_wait'])])
     if docking:
         if p['undock']:
-            load.add_child(mb.back_up('Back out', p['dock_distance'], p['dock_speed']))
+            load.add_child(dock_out('Leave station', p['dock_distance'], p['dock_speed']))
         load.add_child(mb.PublishFloat('Auto-stop on', STOP_TOPIC, p['esp32_stop_cm']))
 
     # iv. obstacle zone: Nav2 avoids what the lidar sees; the ultrasonic stops

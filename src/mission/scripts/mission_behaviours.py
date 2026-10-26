@@ -395,12 +395,12 @@ class ControlledStop(_NodeBehaviour):
         self.still_since = (self.still_since or now) if still else None
         if self.still_since and (now - self.still_since).nanoseconds / 1e9 >= self.hold:
             self.feedback_message = 'stopped'
-            self.node.get_logger().info('Controlled stop: robot still in the finish zone')
+            self.node.get_logger().info('%s: robot still' % self.name)
             return py_trees.common.Status.SUCCESS
         if (now - self.start).nanoseconds / 1e9 > self.timeout:
             self.feedback_message = 'not still after %.0f s (v %s, w %s) - finishing anyway' % (
                 self.timeout, self.v, self.w)
-            self.node.get_logger().warn('Controlled stop: ' + self.feedback_message)
+            self.node.get_logger().warn('%s: %s' % (self.name, self.feedback_message))
             return py_trees.common.Status.SUCCESS
         self.feedback_message = 'braking (v %s, w %s)' % (self.v, self.w)
         return py_trees.common.Status.RUNNING

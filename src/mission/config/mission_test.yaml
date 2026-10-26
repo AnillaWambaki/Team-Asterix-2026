@@ -17,6 +17,7 @@ mission_tree:
       metal:   [-1.02, -3.63, -2.30]
       plastic: [-0.42, -3.03, -2.21]
       organic: [0.43, -2.63, 0.00]
+    loading_turn: 3.14159                  # hopper to the station
     dock_distance: 0.0                     # 0 = no drive-in nudge
     load_wait: 2.0
 
@@ -28,7 +29,7 @@ mission_tree:
 
     gate_approach: [-0.92, -3.08, 0.74]     # faces gate_through
     gate_through:  [0.13, -2.13, 0.74]
-    gate_wait: 3.5
+    gate_wait: 3.0
     gate_source: lidar
     gate_open_range: 0.80
     ramp_route: [0.43, -1.63, 0.82]

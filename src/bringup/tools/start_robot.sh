@@ -15,6 +15,10 @@
 # with Ctrl+C first), or while the asterix-robot boot service is active.
 source /opt/ros/jazzy/setup.bash; source "${WS:-$HOME/RDJ-2026}/install/setup.bash"
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+export RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION:-rmw_cyclonedds_cpp}
+# ~/.ros/cyclonedds.xml (if present) adds peers outside the Wi-Fi, e.g. a
+# laptop over Tailscale; every robot node must use it to be reachable there
+[ -f "$HOME/.ros/cyclonedds.xml" ] && export CYCLONEDDS_URI=${CYCLONEDDS_URI:-file://$HOME/.ros/cyclonedds.xml}
 
 if systemctl is-active --quiet asterix-robot 2>/dev/null; then
   echo "The asterix-robot service is running and owns the robot. Stop it first:"

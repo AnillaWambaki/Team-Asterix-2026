@@ -41,6 +41,9 @@ export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
 # same DDS as ~/.bashrc (RViz, teleop, ros2 CLI): from tmux/ssh the bashrc is
 # not read, the stack falls back to Fast DDS and actions from Cyclone clients hang
 export RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION:-rmw_cyclonedds_cpp}
+# ~/.ros/cyclonedds.xml (if present) adds peers outside the Wi-Fi, e.g. a
+# laptop over Tailscale; every robot node must use it to be reachable there
+[ -f "$HOME/.ros/cyclonedds.xml" ] && export CYCLONEDDS_URI=${CYCLONEDDS_URI:-file://$HOME/.ros/cyclonedds.xml}
 
 if [ -n "$MAP" ]; then
   echo "Starting test run on saved map $MAP (AMCL, wait_for_start=$WAIT) - log: ~/mission_run.log"
