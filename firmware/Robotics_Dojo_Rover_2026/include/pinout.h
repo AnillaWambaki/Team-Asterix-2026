@@ -1,37 +1,49 @@
 #ifndef PINOUT_H
 #define PINOUT_H
 
-// --- BTS7960 MOTOR DRIVERS ---
-#define L_RPWM 4
-#define L_LPWM 5
-#define R_RPWM 6
-#define R_LPWM 7
+// --- BTS7960 MOTOR DRIVERS (one per motor) ---
+// Wheel layout (2026-10-24): each side has a 110 rpm ENCODED motor at the REAR and a
+// 200 rpm plain motor at the FRONT, and every motor has its own BTS7960. The rear
+// motors run closed-loop on their encoder; each front motor copies its side's rear
+// PWM scaled by FRONT_PWM_SCALE. The PWM comes from the MCPWM peripheral, not LEDC:
+// 8 motor signals + 2 servos would not fit in the S3's 8 LEDC channels.
+// Rear drivers stay on the old two-driver pins.
+#define RL_RPWM 4
+#define RL_LPWM 5
+#define RR_RPWM 6
+#define RR_LPWM 7
+// Front drivers on free GPIOs (avoid 0/3/45/46 strapping, 19/20 USB, and 35-37, which
+// the Freenove ESP32-S3 WROOM's octal PSRAM uses).
+#define FL_RPWM 1
+#define FL_LPWM 2
+#define FR_RPWM 21
+#define FR_LPWM 38
 
-// --- ENCODERS ---
-// Left encoder wired to GPIO47 (C1) / GPIO48 (C2). Note: on Freenove
-// ESP32-S3 boards GPIO48 may also drive the on-board RGB LED - if left ticks
-// jump with the wheel still, or the LED flickers, move C2 to GPIO16.
-#define L_ENC_A 47
-#define L_ENC_B 48
+// --- ENCODERS (rear motors) ---
+// Rear-left encoder moved off GPIO47/48 (GPIO48 also drives the Freenove board's
+// RGB LED) to GPIO15 (C1) / GPIO16 (C2).
+#define L_ENC_A 15
+#define L_ENC_B 16
 #define R_ENC_A 17
 #define R_ENC_B 18
 
 // --- BENCH-MEASURED WIRING FLAGS ---
-// Only the encoded (L_) side has encoders. The other side runs open-loop and its
-// ticks reported to the Pi are estimated from the commanded speed.
-#define RIGHT_HAS_ENCODER 0
-// The non-encoded motors are rated 200 rpm, the encoded ones 110 rpm. Speed is
-// proportional to the average voltage (PWM duty), so equal speed needs
-// PWM_open = PWM_encoded * 110 / 200 = 0.55 (no load, e.g. wheels in the air).
-// Tuned on the bench through the Pi: 0.61 and 0.55 both left the unencoded side too
-// fast, so it is lowered to 0.50. (An ESP32-only test had driven straight at 110 vs
-// 180 PWM = 0.61.)
-#define OPEN_LOOP_SCALE 0.75f
-// Bench-measured motor polarity: with + commands both sides drove toward the
-// back of the robot (the end opposite the ultrasonic sensor), so both are
-// inverted. The left encoder direction was already correct (back = negative).
-#define LEFT_MOTOR_INVERT 0
-#define RIGHT_MOTOR_INVERT 1
+// Flip an encoder's counting direction (1) if that side reports negative ticks while
+// its wheels roll FORWARD (check with 'b').
+#define LEFT_ENC_INVERT 0
+#define RIGHT_ENC_INVERT 0
+// Front PWM = rear PWM * FRONT_PWM_SCALE. The rear motors are rated 110 rpm, the front
+// ones 200 rpm, and speed is proportional to PWM duty, so equal wheel speed needs
+// 110 / 200 = 0.55 (no load). Tune on the ground with 'f <scale>' (not saved), then
+// put the value here. Too high: the front wheels push and the rear PID backs off.
+#define FRONT_PWM_SCALE 0.55f
+// Motor polarity: set a flag to 1 if that motor turns backwards on a + command
+// (+ = toward the ultrasonic sensor end). Check each wheel on its own with 'm 10 0'
+// / 'm 0 10'. Rear values carried over from the two-driver layout.
+#define RL_MOTOR_INVERT 0
+#define RR_MOTOR_INVERT 1
+#define FL_MOTOR_INVERT 0
+#define FR_MOTOR_INVERT 1
 
 // Whether to swap the Pi's left/right wheel commands. Bench-measured with
 // teleop: with the swap on, 'j' (turn left) turned the robot right and every
@@ -55,8 +67,8 @@
 #define IMU_SCL 9
 
 // --- PERIPHERALS ---
-#define SERVO1_PWM 10
-#define SERVO2_PWM 13
+#define SERVO1_PWM 13
+#define SERVO2_PWM 10
 #define ULTRA_TRIG 11
 #define ULTRA_ECHO 12
 

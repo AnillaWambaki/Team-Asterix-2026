@@ -301,6 +301,10 @@ local_costmap:
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: True
+        # Ignore map cells under the robot: a map that is a few cm off next to a
+        # wall otherwise puts "wall" inside the footprint, and BackUp/Spin abort
+        # at once with "Collision Ahead" (seen on the real robot in a corner).
+        footprint_clearing_enabled: True
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: True
@@ -325,7 +329,7 @@ local_costmap:
       # cost ~95-110 of 252. Same values in both costmaps (MPPI expects it).
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        inflation_radius: 0.55
+        inflation_radius: 0.2
         cost_scaling_factor: 5.0
       always_send_full_costmap: True
 
@@ -348,6 +352,10 @@ global_costmap:
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: True
+        # Ignore map cells under the robot: a map that is a few cm off next to a
+        # wall otherwise puts "wall" inside the footprint, and BackUp/Spin abort
+        # at once with "Collision Ahead" (seen on the real robot in a corner).
+        footprint_clearing_enabled: True
       # Marks the dynamic gate (not in the static map) when it's closed and
       # keeps it until the lidar sees through it again - that memory is what
       # makes the planner reroute to Path 1 (behavior_trees/*gate_aware.xml).
@@ -375,7 +383,7 @@ global_costmap:
       # cost ~95-110 of 252. Same values in both costmaps (MPPI expects it).
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        inflation_radius: 0.55
+        inflation_radius: 0.2
         cost_scaling_factor: 5.0
       always_send_full_costmap: True
 

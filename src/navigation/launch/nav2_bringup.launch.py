@@ -38,13 +38,21 @@ def generate_launch_description():
             "localization", default_value="true",
             description="Start map_server + AMCL here. Set false when "
                         "launch_sim.launch.py localization:=true already runs them."),
+        # The gate-aware tree deliberately never replans while a path looks
+        # blocked (it backs up and waits for the gate). In an ordinary room the
+        # costmap shifts a cell or two all the time, so that means backing up
+        # on every goal; Nav2's own tree (1 Hz replanning) suits a room:
+        #   bt_xml:=/opt/ros/jazzy/share/nav2_bt_navigator/behavior_trees/navigate_to_pose_w_replanning_and_recovery.xml
+        DeclareLaunchArgument(
+            "bt_xml", default_value=bt_xml,
+            description="NavigateToPose behavior tree (absolute path)"),
     ]
 
-    # The gate-aware NavigateToPose tree needs an absolute path, so inject it
-    # into the params rather than hard-coding one in nav2_params.yaml.
+    # The tree needs an absolute path, so inject it into the params rather
+    # than hard-coding one in nav2_params.yaml.
     nav2_params = RewrittenYaml(
         source_file=nav2_params_file,
-        param_rewrites={"default_nav_to_pose_bt_xml": bt_xml},
+        param_rewrites={"default_nav_to_pose_bt_xml": LaunchConfiguration("bt_xml")},
         convert_types=True,
     )
 

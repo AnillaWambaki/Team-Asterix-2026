@@ -63,17 +63,6 @@ def generate_launch_description():
         ],
     )
 
-    # Blanks the far part of scans while the robot is tilted on a ramp (IMU
-    # roll/pitch), so AMCL never sees the tilted scan plane's floor hits.
-    scan_level_filter = Node(
-        package="navigation",
-        executable="scan_level_filter.py",
-        name="scan_level_filter",
-        namespace="asterixbot",
-        output="screen",
-        parameters=[{"use_sim_time": use_sim_time}],
-    )
-
     lifecycle_manager = Node(
         package="nav2_lifecycle_manager",
         executable="lifecycle_manager",
@@ -99,7 +88,6 @@ def generate_launch_description():
             DeclareLaunchArgument("x", default_value="0.0", description="Initial x in the map frame"),
             DeclareLaunchArgument("y", default_value="0.0", description="Initial y in the map frame"),
             DeclareLaunchArgument("yaw", default_value="0.0", description="Initial yaw in the map frame"),
-            scan_level_filter,
             map_server,
             amcl,
             lifecycle_manager,

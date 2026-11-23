@@ -108,6 +108,13 @@ def generate_launch_description():
         "GZ_SIM_RESOURCE_PATH",
         os.path.join(get_package_share_directory("bringup"), "worlds", "models")
     )
+    # The URDF meshes are package://description/meshes/... (so RViz on another
+    # machine finds them in its own install); Gazebo resolves package:// URIs
+    # against its resource path, so add the dir that holds share/description.
+    gz_description = AppendEnvironmentVariable(
+        "GZ_SIM_RESOURCE_PATH",
+        os.path.dirname(get_package_share_directory("description"))
+    )
 
     # -----------------------------
     # Gazebo Simulation Engine
@@ -184,6 +191,15 @@ def generate_launch_description():
             f"config_file:={bridge_config}",
         ],
         output="screen",
+    )
+
+    scan_level_filter = Node(
+        package="navigation",
+        executable="scan_level_filter.py",
+        name="scan_level_filter",
+        namespace="asterixbot",
+        output="screen",
+        parameters=[{"use_sim_time": True}],
     )
 
         # -----------------------------
@@ -305,11 +321,13 @@ def generate_launch_description():
             spawn_z_arg,
             spawn_yaw_arg,
             gz_resources,
+            gz_description,
             robot_state_publisher,
             joint_state_publisher,
             gazebo,
             spawn_robot,
             ros_gz_bridge,
+            scan_level_filter,
             diff_drive_spawner,
             joint_broad_spawner,
             ekf,

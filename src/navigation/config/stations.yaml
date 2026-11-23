@@ -1,0 +1,42 @@
+# Station poses for mission_run.py, in the MAP frame of the map AMCL is
+# localizing against. x/y came from RViz Publish Point on 2026-11-24.
+#
+# YAW IS NOT MEASURED. Publish Point gives x/y only. Every yaw below is 0.0,
+# which means "facing +x". The robot will still drive to the right spot, but it
+# will arrive pointing the wrong way, which matters when the hopper door only
+# empties to one side. Fix them with:
+#     ros2 run navigation record_station.py
+# then use RViz "2D Goal Pose": click the station and DRAG in the direction the
+# robot should face. It prints a ready-to-paste line.
+mission_run:
+  ros__parameters:
+    stations_measured: false     # set true once the yaws above are real
+    #
+    # Three points were nudged a few cm because the robot's 0.30 m footprint
+    # overlapped a wall or unknown cell where you clicked, which Nav2 refuses to
+    # plan into. The original clicked values are in the comments - restore them if
+    # a nudge puts the robot out of reach of the bin.
+
+    # where the robot picks the load up
+    onload_metal:    [-1.203614,  0.101164, 0.0]   # nudged +2.5cm in x; clicked -1.228614
+    onload_organic:  [-1.789199,  0.168370, 0.0]
+    onload_plastic:  [-2.271099,  0.333237, 0.0]
+
+    # where it empties the hopper
+    offload_metal:   [ 0.191258,  1.162496, 0.0]
+    offload_organic: [ 0.173389,  0.570269, 0.0]
+    offload_plastic: [-0.525643,  0.321887, 0.0]   # nudged +10cm in y; clicked y 0.221887
+
+    # observation points, visited only when the matching flag is on
+    obstacle_point:  [-1.927529,  2.293232, 0.0]   # nudged 10cm; clicked -1.877529, 2.379835
+    gate_point:      [ 0.602692,  3.974499, 0.0]
+
+    # --- mission shape: one load, one offload ---
+    waste_type: metal            # metal | organic | plastic
+    visit_gate: false            # drive to gate_point before the onload leg
+    visit_obstacle: false        # drive to obstacle_point before the onload leg
+
+    load_wait_s: 8.0             # dwell at the onload station while it is loaded
+    nav_timeout_s: 120.0         # cancel a leg that has not finished (0 = off)
+    nav_retries: 3               # attempts per leg before the mission aborts
+    settle_s: 1.0                # pause after arriving, before acting

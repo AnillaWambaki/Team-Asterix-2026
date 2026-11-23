@@ -39,7 +39,7 @@ class MappingRun(Node):
     def __init__(self):
         super().__init__('mapping_run')
 
-        self.declare_parameter('duration', 180.0)
+        self.declare_parameter('duration', 240.0)
         self.declare_parameter('save_margin', 5.0)
         self.declare_parameter(
             'map_path',

@@ -18,6 +18,12 @@ install(
     scripts/scan_level_filter.py
     scripts/mission_manager.py
     scripts/mission_logic.py
+    scripts/checkpoint_mission.py
+    scripts/checkpoint_logic.py
+    scripts/offloader.py
+    scripts/mission_run.py
+    scripts/test_offloader.py
+    scripts/record_station.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

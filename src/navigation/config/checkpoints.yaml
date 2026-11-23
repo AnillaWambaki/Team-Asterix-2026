@@ -1,0 +1,15 @@
+checkpoint_mission:
+  ros__parameters:
+    checkpoint_count: 9
+    inspection_duration: 8.0
+    vote_window: 5
+    votes_needed: 4
+    checkpoint_1: [-0.6549101472, -0.0086370269]
+    checkpoint_2: [-0.3798095584, 0.6022956371]
+    checkpoint_3: [-1.1684310436, -0.1879404932]
+    checkpoint_4: [-0.8572790027, -0.1738890260]
+    checkpoint_5: [-0.2994060814, -0.1200215220]
+    checkpoint_6: [0.2082256824, 0.2451682985]
+    checkpoint_7: [0.4970294237, 0.0989117995]
+    checkpoint_8: [-0.8181284070, 0.7786665559]
+    checkpoint_9: [-0.2124850303, 0.6112173200]

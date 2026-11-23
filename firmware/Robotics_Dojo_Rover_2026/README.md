@@ -16,8 +16,31 @@ port and the GPIO UART (GPIO41 RX / GPIO42 TX); replies go back on the same port
 | `v A B`     | servos: hopper door, ultrasonic pan (deg)| -                                                          |
 | `u`         | ultrasonic                               | `<cm>`                                                     |
 | `p`         | ping                                     | `pong`                                                     |
+| `d`         | motor debug                              | `pwmRL pwmRR pwmFL pwmFR frontScale fault hold yawErr trim latched` |
+| `h 0/1`     | heading hold off / on                    | -                                                          |
+| `f S`       | front PWM = rear PWM * S (bench tuning)  | -                                                          |
 
 Motors stop on their own if no `m` arrives for 500 ms.
+
+## Motors
+Each of the four motors has its own BTS7960, driven by the ESP32's MCPWM peripheral
+(LEDC is left to the two servos). Pins and polarity flags are in `include/pinout.h`.
+
+| Motor       | RPWM | LPWM | Encoder (C1/C2) | Control                        |
+|-------------|------|------|-----------------|--------------------------------|
+| Rear left   | 4    | 5    | 15 / 16         | velocity PID, 110 rpm          |
+| Rear right  | 6    | 7    | 17 / 18         | velocity PID, 110 rpm          |
+| Front left  | 1    | 2    | -               | rear-left PWM * front scale    |
+| Front right | 21   | 38   | -               | rear-right PWM * front scale   |
+
+The front motors are 200 rpm, so they get `FRONT_PWM_SCALE` (0.55 = 110/200) of their
+side's rear PWM. Tune it with `f <scale>` on the ground and copy the value into
+`pinout.h`. Bench checks after rewiring, wheels in the air:
+1. `m 10 0` then `m 0 10`: both wheels on that side turn forward (toward the
+   ultrasonic sensor). Fix a wrong one with its `*_MOTOR_INVERT` flag.
+2. `b` while turning a rear wheel forward by hand: its ticks go up. If not, flip
+   `LEFT_ENC_INVERT` / `RIGHT_ENC_INVERT`. (A wheel that spins the wrong way is cut
+   after 0.3 s and `d` shows `fault` 1.)
 
 ## Wiring the Pi link (pick one)
 * **USB:** ESP32-S3 USB port -> Pi USB. Shows up as `/dev/ttyACM0`.

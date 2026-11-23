@@ -10,7 +10,9 @@ export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 source /opt/ros/jazzy/setup.bash; source "${WS:-$HOME/RDJ-2026}/install/setup.bash"
 bash "$TOOLS/sim_cleanup.sh" > /dev/null
 ros2 launch bringup launch_sim.launch.py gui:=false spawn_x:=0.3 spawn_y:=0.3 spawn_yaw:=0.0 > /tmp/map_sim.log 2>&1 &
-for i in $(seq 1 60); do sleep 2; timeout 8 ros2 control list_controllers -c /asterixbot/controller_manager 2>/dev/null | grep -c " active" | grep -q 2 && break; done
+# Wait on the launch log, not `ros2 control list_controllers`: that needs the ros2 daemon,
+# which hangs under WSL (connect to 127.0.0.1:11511 never completes).
+for i in $(seq 1 60); do sleep 2; grep -q "Configured and activated diff_cont" /tmp/map_sim.log && break; done
 sleep 5
 ros2 run ros_gz_bridge parameter_bridge /world/gamefield/dynamic_pose/info@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V > /tmp/gt_bridge.log 2>&1 &
 python3 "$TOOLS/gt_logger.py" /tmp/map_test.csv > /dev/null 2>&1 &

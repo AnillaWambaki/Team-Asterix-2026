@@ -2,8 +2,8 @@ image: gamefield_sim.pgm
 mode: trinary
 resolution: 0.05000000074505806
 origin:
-- -1.8096214945879887
-- -3.3233834611353625
+- -1.8076903237839028
+- -3.3109801016147484
 - 0.0
 negate: 0
 occupied_thresh: 0.65

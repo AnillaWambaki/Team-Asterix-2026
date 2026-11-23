@@ -17,6 +17,12 @@ motion when a scan arrives, so dropping ~5 s of ramp scans made it apply one
 big odometry jump afterwards, scatter its particles and sometimes settle in
 the wrong place (0.56 m / 22 deg in sim). Nearby walls are still valid while
 tilted, so AMCL keeps updating the whole way up the ramp.
+
+It also blanks returns from the robot itself: on the real robot the lidar
+sees parts of the chassis ~0.2 m behind it in every scan. The costmaps read
+this topic, and those hits sat inside the footprint, so the robot was always
+"in collision" - the planner failed from every start pose and Spin aborted.
+Any beam ending inside the footprint (+ self_margin) is set to +inf.
 """
 
 import math
@@ -39,11 +45,22 @@ class ScanLevelFilter(Node):
         self.declare_parameter('min_tilt_deg', 1.0)
         # an IMU older than this is treated as unknown -> scans pass through
         self.declare_parameter('imu_timeout', 0.5)
+        # Robot outline in base_footprint (= nav2_params.yaml footprint) and
+        # the lidar's position in it (lidar.xacro laser_joint; yaw 0).
+        self.declare_parameter('footprint_x', [-0.135, 0.12])
+        self.declare_parameter('footprint_y', [-0.15, 0.15])
+        self.declare_parameter('laser_x', 0.0515)
+        self.declare_parameter('self_margin', 0.03)
         p = lambda n: self.get_parameter(n).value  # noqa: E731
         self.h = float(p('scan_height'))
         self.safety = float(p('safety'))
         self.min_tilt = math.radians(float(p('min_tilt_deg')))
         self.imu_timeout = float(p('imu_timeout'))
+        m = float(p('self_margin'))
+        fx, fy = p('footprint_x'), p('footprint_y')
+        self.box = (fx[0] - m, fx[1] + m, fy[0] - m, fy[1] + m)
+        self.laser_x = float(p('laser_x'))
+        self.self_masked = 0
 
         self.tilt = 0.0
         self.imu_stamp = None
@@ -69,13 +86,31 @@ class ScanLevelFilter(Node):
             limit = self.safety * self.h / math.tan(self.tilt)
             msg.ranges = [r if r <= limit else math.inf for r in msg.ranges]
             self.trimmed += 1
+        msg.ranges = self.mask_self(msg)
         self.pub.publish(msg)
+
+    def mask_self(self, msg):
+        x0, x1, y0, y1 = self.box
+        ranges = list(msg.ranges)
+        for i, r in enumerate(ranges):
+            if not math.isfinite(r):
+                continue
+            a = msg.angle_min + i * msg.angle_increment
+            x = self.laser_x + r * math.cos(a)
+            y = r * math.sin(a)
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                ranges[i] = math.inf
+                self.self_masked += 1
+        return ranges
 
     def report(self):
         if self.trimmed:
             self.get_logger().info(
                 f'{self.trimmed}/{self.total} scans range-limited for tilt (last 10 s)')
-        self.trimmed = self.total = 0
+        if self.self_masked:
+            self.get_logger().info(
+                f'{self.self_masked} self-hit returns masked (last 10 s)')
+        self.trimmed = self.total = self.self_masked = 0
 
 
 def main():

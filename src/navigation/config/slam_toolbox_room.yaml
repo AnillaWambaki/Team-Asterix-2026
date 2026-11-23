@@ -1,0 +1,84 @@
+# slam_toolbox for mapping an ordinary FLAT room (not the gamefield):
+#   ros2 launch bringup asterixbot_bringup.launch.py slam:=true \
+#     slam_params_file:=$(ros2 pkg prefix navigation)/share/navigation/config/slam_toolbox_room.yaml
+# Same as slam_toolbox.yaml except where that file is limited by the field:
+# no ramps here, so the lidar keeps its range, and loop closure is allowed to
+# correct the drift a longer, wider drive builds up.
+
+slam_toolbox:
+  ros__parameters:
+
+    # Solver
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
+
+    # Frames
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_footprint
+    # Filtered scan (scripts/scan_level_filter.py): the raw scan has returns from
+    # the robot's own chassis, which SLAM drew as specks along the whole path and
+    # which boxed the robot in for Nav2. Run the filter while mapping:
+    #   ros2 run navigation scan_level_filter.py --ros-args -r __ns:=/asterixbot -p min_tilt_deg:=6.0
+    # (min_tilt_deg 6: the IMU reads ~3 deg pitch standing still, and a flat room
+    # has no ramps, so don't range-limit scans for tilt.)
+    scan_topic: /asterixbot/scan_level
+
+    # General
+    mode: mapping
+    use_map_saver: true
+    use_sim_time: false
+
+    # Map update
+    map_update_interval: 2.0
+    resolution: 0.05
+    # No ramps, so no floor hits: use the A1's range. Its returns get sparse and
+    # noisy past ~6 m, which smears far walls, so stop there.
+    max_laser_range: 6.0
+    minimum_time_interval: 0.5
+    transform_timeout: 0.2
+    tf_buffer_duration: 30.0
+
+    # Scan matching
+    use_scan_matching: true
+    use_scan_barycenter: true
+    # Fewer, better-separated scans: each one is matched against more new wall,
+    # so small odometry errors smear the walls less.
+    minimum_travel_distance: 0.20
+    minimum_travel_heading: 0.20
+    scan_buffer_size: 20
+    scan_buffer_maximum_scan_distance: 10.0
+
+    # Loop closure: slam_toolbox's defaults. The field limits these because its
+    # corridors look alike; a room doesn't, and closing the loop when you drive
+    # back to the start is what straightens the walls.
+    do_loop_closing: true
+    loop_search_maximum_distance: 3.0
+    loop_match_minimum_chain_size: 10
+    loop_match_maximum_variance_coarse: 3.0
+    loop_match_minimum_response_coarse: 0.35
+    loop_match_minimum_response_fine: 0.45
+
+    # Correlation parameters
+    correlation_search_space_dimension: 0.5
+    correlation_search_space_resolution: 0.01
+    correlation_search_space_smear_deviation: 0.1
+
+    # Loop search
+    loop_search_space_dimension: 8.0
+    loop_search_space_resolution: 0.05
+    loop_search_space_smear_deviation: 0.03
+
+    # Matcher
+    distance_variance_penalty: 0.5
+    angle_variance_penalty: 1.0
+    fine_search_angle_offset: 0.00349
+    coarse_search_angle_offset: 0.349
+    coarse_angle_resolution: 0.0349
+    minimum_angle_penalty: 0.9
+    minimum_distance_penalty: 0.5
+    use_response_expansion: true

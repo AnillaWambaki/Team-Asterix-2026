@@ -21,12 +21,14 @@ source /opt/ros/jazzy/setup.bash; source "${WS:-$HOME/RDJ-2026}/install/setup.ba
 bash "$TOOLS/sim_cleanup.sh" > /dev/null
 ros2 launch bringup launch_sim.launch.py gui:=false localization:=true \
   spawn_x:=$SPAWN_X spawn_y:=$SPAWN_Y spawn_yaw:=$SPAWN_YAW > /tmp/gate_sim.log 2>&1 &
-for i in $(seq 1 60); do sleep 2; timeout 8 ros2 control list_controllers -c /asterixbot/controller_manager 2>/dev/null | grep -c " active" | grep -q 2 && break; done
+# Wait on the launch log, not `ros2 control list_controllers`: that needs the ros2 daemon,
+# which hangs under WSL (connect to 127.0.0.1:11511 never completes).
+for i in $(seq 1 60); do sleep 2; grep -q "Configured and activated diff_cont" /tmp/gate_sim.log && break; done
 python3 "$TOOLS/gate.py" "$([ "$GATE" = closed ] && echo close || echo open)"
 ros2 run ros_gz_bridge parameter_bridge /world/gamefield/dynamic_pose/info@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V > /tmp/gt_bridge.log 2>&1 &
 ros2 launch navigation nav2_bringup.launch.py use_sim_time:=true localization:=false > /tmp/gate_nav2.log 2>&1 &
-for i in $(seq 1 60); do sleep 2; timeout 8 ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q active && break; done
-echo "nav2: bt_navigator $(ros2 lifecycle get /bt_navigator 2>&1)"
+for i in $(seq 1 60); do sleep 2; grep -q "lifecycle_manager_navigation.*Managed nodes are active" /tmp/gate_nav2.log && break; done
+echo "nav2: $(grep -o "lifecycle_manager_navigation.*Managed nodes are active" /tmp/gate_nav2.log | tail -1 | sed "s/\x1b\[[0-9;]*m//g")"
 sleep 3
 EXTRA=""
 [ "$GATE" = dynamic ] && EXTRA="--close-gate-at-y ${CLOSE_AT_Y:--0.4}"

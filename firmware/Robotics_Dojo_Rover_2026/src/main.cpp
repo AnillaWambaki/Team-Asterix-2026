@@ -22,8 +22,11 @@
 //               ultrasonic pan (deg)
 //   u           ultrasonic distance   "<cm>"  (-1 = no echo)
 //   p           ping                  "pong"
-//   d           motor debug           "<pwmL> <pwmR> <pwm-per-tick> <fault> <holdActive> <yawErr> <trim> <holdLatched>"
+//   d           motor debug           "<pwmRL> <pwmRR> <pwmFL> <pwmFR> <frontScale> <fault>
+//                                       <holdActive> <yawErr> <trim> <holdLatched>"
 //   h <0|1>     heading hold off/on   (no reply)
+//   f <scale>   front PWM = rear PWM  (no reply; bench tuning, lost on reset)
+//               * scale
 //
 // Do not Serial.print anything else - the Pi parses every line it receives.
 // ==========================================================================
@@ -57,9 +60,9 @@ static void handleCommand(const char *line, Stream *reply) {
             snprintf(out, sizeof(out),
                      "%ld %ld %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f",
 #if SWAP_SIDES
-                     getRightTicksReported(), getLeftTicks(),
+                     getRightTicks(), getLeftTicks(),
 #else
-                     getLeftTicks(), getRightTicksReported(),
+                     getLeftTicks(), getRightTicks(),
 #endif
                      d.ax, d.ay, d.az, d.gx, d.gy, d.gz,
                      d.roll, d.pitch, d.yaw);
@@ -86,13 +89,17 @@ static void handleCommand(const char *line, Stream *reply) {
             if (sscanf(line + 1, "%f", &a) == 1) setHeadingHold(a != 0);
             break;
 
+        case 'f':                       // f 0.55: front/rear PWM ratio
+            if (sscanf(line + 1, "%f", &a) == 1) setFrontScale(a);
+            break;
+
         case 'd': {
-            int lp, rp; float ratio; bool fault;
-            getMotorDebug(lp, rp, ratio, fault);
+            int rl, rr, fl, fr; float scale; bool fault;
+            getMotorDebug(rl, rr, fl, fr, scale, fault);
             bool hh, latched; float herr, trim;
             getHeadingDebug(hh, herr, trim, latched);
             char out[120];
-            snprintf(out, sizeof(out), "%d %d %.3f %d %d %.3f %.2f %d", lp, rp, ratio, fault ? 1 : 0,
+            snprintf(out, sizeof(out), "%d %d %d %d %.3f %d %d %.3f %.2f %d", rl, rr, fl, fr, scale, fault ? 1 : 0,
                      hh ? 1 : 0, herr, trim, latched ? 1 : 0);
             reply->println(out);
             break;

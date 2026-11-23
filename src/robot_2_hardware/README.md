@@ -2,8 +2,8 @@
 
 `ros2_control` `SystemInterface` plugin that bridges ros2_control to Asterix's real
 hardware: the **ESP32-S3** motor/IMU board running the firmware in
-`firmware/Robotics_Dojo_Rover_2026/`, two BTS7960 motor drivers, the left wheel
-encoders and an MPU6050 IMU. (The package keeps the historical name `robot_2_hardware`
+`firmware/Robotics_Dojo_Rover_2026/`, four BTS7960 motor drivers (one per motor),
+the encoders on the two rear motors and an MPU6050 IMU. (The package keeps the historical name `robot_2_hardware`
 and class `Robot2System`; they are not tied to any other robot.) It is only used when
 `ros2_control.xacro` is built with `sim_mode:=false`; simulation uses
 `gz_ros2_control/GazeboSimSystem` and does not depend on this package.

@@ -214,6 +214,47 @@ ros2 launch navigation nav2_bringup.launch.py map:=<path>/gamefield.yaml
 | gate closed from the start | Path 1 | succeeded, 69 s |
 | gate closes with the robot in Path 2 | reversed out → Path 1 | succeeded, 92 s |
 
+### Ordered checkpoint inspection mission
+
+`navigation/config/checkpoints.yaml` contains the nine map-frame points collected
+with RViz Publish Point, in the order they were provided. The checkpoint mission
+reads the active `/map` geometry and faces each goal toward the map-grid center.
+At each successfully reached point it listens for up to 8 seconds for a stable
+waste label (4 of 5 vision messages), logs that label or
+`no_stable_detection`, then moves to the next point. The camera/vision node stays
+running throughout; it is only the mission's label collection that is limited
+to each stop.
+
+On the real robot, first save a complete map and verify localization/scan
+alignment. Start the robot bringup without SLAM, then Nav2 with the saved map.
+Set the ROS/DDS environment consistently in each terminal, including the
+current network interface address on both machines. Use the actual path to the
+saved map YAML when starting Nav2:
+
+```bash
+# Terminal 1: robot bringup, with SLAM disabled
+ros2 launch bringup asterixbot_bringup.launch.py
+# Terminal 2: Nav2 with the saved map (replace with your map's .yaml path)
+ros2 launch navigation nav2_bringup.launch.py map:=/path/to/field_test.yaml
+# Terminal 3: start the camera/vision classifier
+ros2 launch vision vision.launch.py
+# Terminal 4: start the ordered checkpoint mission
+ros2 launch navigation checkpoint_mission.launch.py
+```
+
+Monitor the progress/results with:
+
+```bash
+ros2 topic echo /mission/checkpoint_state
+```
+
+The mission stops on a rejected or failed navigation goal rather than silently
+skipping a checkpoint. Review every point on the saved map before enabling
+autonomous driving: goals must be on traversable floor with clearance for the
+robot footprint. Adjust the coordinates in `navigation/config/checkpoints.yaml`
+if a clicked point lies on a wall or obstacle. Do not run the bin-directed
+`mission.launch.py` at the same time.
+
 Wall-clock times at ~0.35× real time. The robot's centre stayed ≥ 0.25 m from every wall (half-width 0.15 m). The simulation's default world is now `worlds/gamefield_dynamic_gate.world` (the same field with the gate as a separate model, closed at start).
 
 ---

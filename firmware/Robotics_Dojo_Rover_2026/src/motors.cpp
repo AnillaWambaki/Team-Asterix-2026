@@ -1,19 +1,26 @@
 #include "motors.h"
 #include "pinout.h"
 #include "encoders.h"
+#include "driver/mcpwm.h"
 
 // ==========================================
 // CONFIG
 // ==========================================
+// BTS7960 PWM frequency (MCPWM).
+const uint32_t PWM_FREQ_HZ = 5000;
 // Must match "pid_period" (0.05 s) in the Pi's ros2_control.xacro.
 const unsigned long PID_PERIOD_MS = 50;
 // Stop if the Pi goes quiet (the plugin sends "m" every controller cycle).
 const unsigned long CMD_TIMEOUT_MS = 500;
 // 4S pack = up to 16.8 V on 12 V motors -> 12/16.8*255 = 182. Stay below it.
-const int PWM_LIMIT = 180;
+const int PWM_LIMIT = 220;
 // A wheel at full power with no (or backwards) progress for this many periods
 // is cut off until its target returns to zero (50 ms each -> 0.5 s).
 const int FAULT_PERIODS = 10;
+// A wheel clearly turning AGAINST its target (|ticks| >= WRONG_WAY_TICKS per period) for
+// this many periods is cut at once: a wrong motor/encoder direction after rewiring.
+const int WRONG_WAY_PERIODS = 6;          // 0.3 s
+const float WRONG_WAY_TICKS = 3.0f;
 
 // PID in "ticks per period" units. Starting values - tune on the bench.
 float Kp = 0.5;
@@ -36,24 +43,58 @@ struct Wheel {
     float prev_error;
     long prev_ticks;
     int bad_periods;
+    int wrong_way;
     bool fault;
     int pwm;            // last applied (for debug)
 };
-static Wheel left_w = {0, 0, 0, 0, 0, 0, false, 0};
-static Wheel right_w = {0, 0, 0, 0, 0, 0, false, 0};
+// The rear (encoded) motors of each side.
+static Wheel left_w = {0, 0, 0, 0, 0, 0, 0, false, 0};
+static Wheel right_w = {0, 0, 0, 0, 0, 0, 0, false, 0};
 
-// PWM needed per (tick per period). Learned from the encoded left wheels and
-// used to drive the right side, which has no encoder, open-loop.
-static float ff_ratio = 1.0f;
-static float right_ticks_est = 0;
+// Front motors: no encoder, they copy their side's rear PWM times this scale.
+static float front_scale = FRONT_PWM_SCALE;
+static int front_left_pwm = 0, front_right_pwm = 0;
 
 static unsigned long last_pid_ms = 0;
 static unsigned long last_cmd_ms = 0;
 
-static void driveMotor(int rpwm_pin, int lpwm_pin, int pwm) {
-    pwm = constrain(pwm, -PWM_LIMIT, PWM_LIMIT);
-    analogWrite(rpwm_pin, pwm > 0 ? pwm : 0);
-    analogWrite(lpwm_pin, pwm < 0 ? -pwm : 0);
+// One BTS7960 = one MCPWM timer: generator A drives RPWM, generator B drives LPWM.
+struct MotorOut {
+    mcpwm_unit_t unit;
+    mcpwm_timer_t timer;
+    mcpwm_io_signals_t sig_a, sig_b;
+    int rpwm_pin, lpwm_pin;
+    bool invert;
+};
+static const MotorOut REAR_LEFT   = {MCPWM_UNIT_0, MCPWM_TIMER_0, MCPWM0A, MCPWM0B, RL_RPWM, RL_LPWM, RL_MOTOR_INVERT};
+static const MotorOut REAR_RIGHT  = {MCPWM_UNIT_0, MCPWM_TIMER_1, MCPWM1A, MCPWM1B, RR_RPWM, RR_LPWM, RR_MOTOR_INVERT};
+static const MotorOut FRONT_LEFT  = {MCPWM_UNIT_0, MCPWM_TIMER_2, MCPWM2A, MCPWM2B, FL_RPWM, FL_LPWM, FL_MOTOR_INVERT};
+static const MotorOut FRONT_RIGHT = {MCPWM_UNIT_1, MCPWM_TIMER_0, MCPWM0A, MCPWM0B, FR_RPWM, FR_LPWM, FR_MOTOR_INVERT};
+
+static void initMotorOut(const MotorOut &m) {
+    mcpwm_gpio_init(m.unit, m.sig_a, m.rpwm_pin);
+    mcpwm_gpio_init(m.unit, m.sig_b, m.lpwm_pin);
+    mcpwm_config_t cfg = {};
+    cfg.frequency = PWM_FREQ_HZ;
+    cfg.cmpr_a = 0;
+    cfg.cmpr_b = 0;
+    cfg.counter_mode = MCPWM_UP_COUNTER;
+    cfg.duty_mode = MCPWM_DUTY_MODE_0;
+    mcpwm_init(m.unit, m.timer, &cfg);
+}
+
+// pwm in -PWM_LIMIT..PWM_LIMIT (out of 255). The idle input is held low; both low = brake.
+static void driveMotor(const MotorOut &m, int pwm) {
+    pwm = constrain(m.invert ? -pwm : pwm, -PWM_LIMIT, PWM_LIMIT);
+    const mcpwm_generator_t on = pwm > 0 ? MCPWM_GEN_A : MCPWM_GEN_B;
+    const mcpwm_generator_t off = pwm > 0 ? MCPWM_GEN_B : MCPWM_GEN_A;
+    mcpwm_set_signal_low(m.unit, m.timer, off);
+    if (pwm == 0) {
+        mcpwm_set_signal_low(m.unit, m.timer, on);
+        return;
+    }
+    mcpwm_set_duty(m.unit, m.timer, on, abs(pwm) * 100.0f / 255.0f);
+    mcpwm_set_duty_type(m.unit, m.timer, on, MCPWM_DUTY_MODE_0);  // undo set_signal_low
 }
 
 static int stepPID(Wheel &w, long ticks) {
@@ -64,6 +105,7 @@ static int stepPID(Wheel &w, long ticks) {
         w.integral = 0;
         w.prev_error = 0;
         w.bad_periods = 0;
+        w.wrong_way = 0;
         w.fault = false;
         return 0;
     }
@@ -79,6 +121,16 @@ static int stepPID(Wheel &w, long ticks) {
     float out = Kp * error + Ki * w.integral + Kd * (error - w.prev_error);
     w.prev_error = error;
 
+    // Wrong-direction guard: clearly moving against the target -> cut now.
+    if (measured * target < 0 && fabsf(measured) >= WRONG_WAY_TICKS) {
+        if (++w.wrong_way >= WRONG_WAY_PERIODS) {
+            w.fault = true;
+            return 0;
+        }
+    } else {
+        w.wrong_way = 0;
+    }
+
     // Runaway / dead-encoder guard: full power but not moving, or moving the
     // wrong way (e.g. an inverted encoder makes the PID push harder and harder).
     bool saturated = fabsf(out) >= PWM_LIMIT;
@@ -90,11 +142,6 @@ static int stepPID(Wheel &w, long ticks) {
         }
     } else {
         w.bad_periods = 0;
-    }
-
-    // Learn the PWM-per-tick ratio while tracking well.
-    if (fabsf(target) >= 3.0f && fabsf(error) < 0.15f * fabsf(target)) {
-        ff_ratio = 0.8f * ff_ratio + 0.2f * (fabsf(out) / fabsf(target));
     }
     return (int)out;
 }
@@ -161,11 +208,10 @@ static void updateHeadingHold() {
 }
 
 void initMotors() {
-    pinMode(L_RPWM, OUTPUT);
-    pinMode(L_LPWM, OUTPUT);
-    pinMode(R_RPWM, OUTPUT);
-    pinMode(R_LPWM, OUTPUT);
-    analogWriteFrequency(5000);
+    initMotorOut(REAR_LEFT);
+    initMotorOut(REAR_RIGHT);
+    initMotorOut(FRONT_LEFT);
+    initMotorOut(FRONT_RIGHT);
     stopMotors();
 }
 
@@ -176,25 +222,22 @@ void setTargetTicks(float left, float right) {
 }
 
 void resetPID() {
-    left_w = {left_w.target, 0, 0, 0, getLeftTicks(), 0, false, 0};
-    right_w = {right_w.target, 0, 0, 0, getRightTicks(), 0, false, 0};
-    right_ticks_est = 0;
+    left_w = {left_w.target, 0, 0, 0, getLeftTicks(), 0, 0, false, 0};
+    right_w = {right_w.target, 0, 0, 0, getRightTicks(), 0, 0, false, 0};
     hh_active = false; hh_latched = false; hh_u = hh_error = hh_integral = 0;
     last_pid_ms = millis();
 }
 
-long getRightTicksReported() {
-#if RIGHT_HAS_ENCODER
-    return getRightTicks();
-#else
-    return (long)right_ticks_est;
-#endif
+void setFrontScale(float scale) {
+    front_scale = constrain(scale, 0.0f, 1.5f);
 }
 
-void getMotorDebug(int &left_pwm, int &right_pwm, float &ratio, bool &fault) {
-    left_pwm = left_w.pwm;
-    right_pwm = right_w.pwm;
-    ratio = ff_ratio;
+void getMotorDebug(int &rl_pwm, int &rr_pwm, int &fl_pwm, int &fr_pwm, float &scale, bool &fault) {
+    rl_pwm = left_w.pwm;
+    rr_pwm = right_w.pwm;
+    fl_pwm = front_left_pwm;
+    fr_pwm = front_right_pwm;
+    scale = front_scale;
     fault = left_w.fault || right_w.fault;
 }
 
@@ -211,34 +254,26 @@ void updatePID() {
     updateHeadingHold();
 
     left_w.pwm = stepPID(left_w, getLeftTicks());
-#if RIGHT_HAS_ENCODER
     right_w.pwm = stepPID(right_w, getRightTicks());
-#else
-    // No encoder: open-loop, slaved to the encoded side. Use the PWM it is
-    // currently needing per commanded tick (identical motors then run at the
-    // same speed); fall back to the learned ratio when the encoded side idles.
-    float ratio = ff_ratio;
-    if (left_w.target != 0.0f && !left_w.fault && left_w.pwm != 0) {
-        ratio = fabsf((float)left_w.pwm) / fabsf(left_w.target + left_w.trim);
-    }
-    // The encoded side tops out at PWM_LIMIT, so the open-loop side never needs more
-    // than PWM_LIMIT * OPEN_LOOP_SCALE to keep up with it: cap it there, which keeps
-    // the 200 rpm motors well under their rated voltage.
-    const int open_max = (int)(PWM_LIMIT * OPEN_LOOP_SCALE) + 1;
-    right_w.pwm = constrain((int)((right_w.target + right_w.trim) * ratio * OPEN_LOOP_SCALE), -open_max, open_max);
-    // A stall/runaway cut on the encoded side stops this side too.
-    if (left_w.fault) right_w.pwm = 0;
-    right_ticks_est += right_w.target;   // commanded, without the heading trim
-#endif
+    // Front motors follow the rear PWM of their side: the rear PID already found the
+    // duty that holds the target speed, and front_scale corrects for the faster
+    // 200 rpm front motors. A rear fault (PWM 0) stops its front motor too.
+    front_left_pwm = (int)(left_w.pwm * front_scale);
+    front_right_pwm = (int)(right_w.pwm * front_scale);
 
-    driveMotor(L_RPWM, L_LPWM, LEFT_MOTOR_INVERT ? -left_w.pwm : left_w.pwm);
-    driveMotor(R_RPWM, R_LPWM, RIGHT_MOTOR_INVERT ? -right_w.pwm : right_w.pwm);
+    driveMotor(REAR_LEFT, left_w.pwm);
+    driveMotor(REAR_RIGHT, right_w.pwm);
+    driveMotor(FRONT_LEFT, front_left_pwm);
+    driveMotor(FRONT_RIGHT, front_right_pwm);
 }
 
 void stopMotors() {
     left_w.target = right_w.target = 0;
     left_w.integral = right_w.integral = 0;
     left_w.pwm = right_w.pwm = 0;
-    driveMotor(L_RPWM, L_LPWM, 0);
-    driveMotor(R_RPWM, R_LPWM, 0);
+    front_left_pwm = front_right_pwm = 0;
+    driveMotor(REAR_LEFT, 0);
+    driveMotor(REAR_RIGHT, 0);
+    driveMotor(FRONT_LEFT, 0);
+    driveMotor(FRONT_RIGHT, 0);
 }

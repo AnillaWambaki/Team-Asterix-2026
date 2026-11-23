@@ -17,3 +17,5 @@ mission_manager:
     votes_needed: 4
     # ignore the same label for this long after a finished trip
     rearm_s: 10.0
+    # cancel a trip and report FAILED if it has not finished after this many seconds (0 = off)
+    nav_timeout_s: 120.0

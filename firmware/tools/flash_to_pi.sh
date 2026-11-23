@@ -10,10 +10,13 @@ BOOT=/mnt/c/Users/Jimmy/.platformio/packages/framework-arduinoespressif32/tools/
 
 scp -q "$B/bootloader.bin" "$B/partitions.bin" "$B/firmware.bin" "$BOOT" "$HOST:/tmp/"
 ssh "$HOST" 'set -e
-  if pgrep -f "ros2_control_node|teleop_twist" > /dev/null; then
+  # [r]/[t]: keep the pattern from matching this ssh shell, whose own command line contains it
+  if pgrep -f "[r]os2_control_node|[t]eleop_twist" > /dev/null; then
     echo "ROS is still running on the Pi - stop it first (Ctrl-C the launch and teleop tabs)."; exit 1
   fi
-  PORT=$(readlink -f /dev/ttyUSB_ESP32 2>/dev/null || true)
+  # ttyUSB_ARDUINO: name given by the Pi'"'"'s older udev rule (99-asterix-motor.rules)
+  PORT=
+  for L in /dev/ttyUSB_ESP32 /dev/ttyUSB_ARDUINO; do [ -e "$L" ] && { PORT=$(readlink -f "$L"); break; }; done
   [ -e "$PORT" ] || { echo "ESP32 not found (/dev/ttyUSB_ESP32 missing) - check the USB cable."; ls /dev/ttyACM* /dev/ttyUSB* 2>&1; exit 1; }
   echo "flashing via $PORT"
   cd /tmp && ~/esp/bin/esptool --chip esp32s3 -p "$PORT" -b 460800 write-flash \

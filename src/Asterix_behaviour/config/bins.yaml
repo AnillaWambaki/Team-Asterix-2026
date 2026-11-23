@@ -1,0 +1,21 @@
+# Bin goals for mission_manager.py, in the MAP frame (origin = where the robot
+# started the mapping phase). Each is [x (m), y (m), yaw (rad)] - the pose the
+# robot should stop in to offload into that bin.
+#
+# !!! PLACEHOLDERS - NOT MEASURED. !!! These have not been taken from the real
+# arena. Measure each bin in RViz (Publish Point on the saved map), fill them in,
+# then set bins_calibrated: true. While it is false the node ignores vision
+# labels and does not move the robot.
+mission_manager:
+  ros__parameters:
+    bins_calibrated: false
+    plastic: [0.0, 0.0, 0.0]
+    metal:   [0.0, 0.0, 0.0]
+    organic: [0.0, 0.0, 0.0]
+    # a label must make up 4 of the last 5 messages before the robot moves
+    vote_window: 5
+    votes_needed: 4
+    # ignore the same label for this long after a finished trip
+    rearm_s: 10.0
+    # cancel a trip and report FAILED if it has not finished after this many seconds (0 = off)
+    nav_timeout_s: 120.0
